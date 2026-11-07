@@ -370,7 +370,8 @@ def get_mut_csv(file: str, total: int = -1) -> list[dict[str, str]]:
     return results
 
 
-def get_inputs() -> tuple[str, str, int, Optional[str], dict]:
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``md_ddg_triple`` argument parser (also used by ``md_gui``)."""
     parser = argparse.ArgumentParser(
         description="Takes input a PDB file and CSV of mutations and then calculated the Triple ddG values for all the mutations.",
         epilog="Written by Naisarg Patel (https://github.com/naisarg14)",
@@ -398,6 +399,11 @@ def get_inputs() -> tuple[str, str, int, Optional[str], dict]:
         "checked).",
     )
     add_ddg_protocol_args(parser)
+    return parser
+
+
+def get_inputs() -> tuple[str, str, int, Optional[str], dict]:
+    parser = build_parser()
 
     args = parser.parse_args()
     pdb_file = args.pdb

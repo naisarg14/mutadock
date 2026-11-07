@@ -397,7 +397,8 @@ def run_quick(
     return result
 
 
-def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``md_quick`` argument parser (also used by ``md_gui``)."""
     parser = argparse.ArgumentParser(
         prog="md_quick",
         description="Fetch a structure, apply one mutation, compute its ΔΔG, "
@@ -473,6 +474,11 @@ def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         "-q", "--quiet", action="store_true", help="Suppress informational logging."
     )
     add_ddg_protocol_args(parser)
+    return parser
+
+
+def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
+    parser = build_parser()
     return parser.parse_args(argv)
 
 

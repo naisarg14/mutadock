@@ -47,8 +47,8 @@ except ImportError:
     sys.exit(2)
 
 
-def main() -> None:
-    """CLI entry point for ``md_csv_sort``."""
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``md_csv_sort`` argument parser (also used by ``md_gui``)."""
     parser = argparse.ArgumentParser(
         description="This program takes as input a CSV file and sorts it according to the coloumn given.",
         epilog="Written by Naisarg Patel (https://github.com/naisarg14)",
@@ -68,6 +68,12 @@ def main() -> None:
     parser.add_argument(
         "-N", "--num", metavar="NUM", type=int, help="Number of the coloumn to sort"
     )
+    return parser
+
+
+def main() -> None:
+    """CLI entry point for ``md_csv_sort``."""
+    parser = build_parser()
 
     args = parser.parse_args()
     if args.d:

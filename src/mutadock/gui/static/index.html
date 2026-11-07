@@ -1,0 +1,1152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="mdgui-token" content="__CSRF__">
+<title>MUTADOCK GUI</title>
+<style nonce="__NONCE__">
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1c2330; --muted: #5b6577;
+  --line: #dde1e8; --accent: #2f6fdb; --accent-ink: #ffffff;
+  --ok: #1f8a4c; --bad: #c0392b; --warn: #a86400; --info: #2f6fdb;
+  --code: #f0f2f6; --chip: #eef1f6; --shadow: 0 1px 2px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12151b; --panel: #1a1f27; --ink: #e5e9f0; --muted: #98a2b3;
+    --line: #2c333f; --accent: #5b8ff0; --accent-ink: #0b0e13;
+    --ok: #45c07a; --bad: #ef6b5b; --warn: #e0a447; --info: #6f9cf3;
+    --code: #11151c; --chip: #252c37; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12151b; --panel: #1a1f27; --ink: #e5e9f0; --muted: #98a2b3;
+  --line: #2c333f; --accent: #5b8ff0; --accent-ink: #0b0e13;
+  --ok: #45c07a; --bad: #ef6b5b; --warn: #e0a447; --info: #6f9cf3;
+  --code: #11151c; --chip: #252c37; --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; font-size: 12.5px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+  padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header select { width: auto; padding: 3px 6px; font-size: 12.5px; }
+header h1 { font-size: 17px; margin: 0; letter-spacing: .02em; }
+header .meta { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+nav { display: flex; gap: 2px; padding: 0 16px; background: var(--panel);
+  border-bottom: 1px solid var(--line); overflow-x: auto; }
+nav button { border: 0; background: none; color: var(--muted); padding: 10px 12px;
+  font: inherit; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+nav button:hover { color: var(--ink); }
+nav button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+nav .count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px;
+  border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 11px; text-align: center; }
+main { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 16px; box-shadow: var(--shadow); }
+.stack > * + * { margin-top: 14px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.grow { flex: 1 1 240px; min-width: 0; }
+h2 { font-size: 16px; margin: 0; }
+.summary { color: var(--muted); margin: 4px 0 0; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11.5px;
+  background: var(--chip); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.badge.light { color: var(--ok); } .badge.moderate { color: var(--warn); } .badge.hours { color: var(--bad); }
+.badge.s-running, .badge.s-cancelling { color: var(--info); }
+.badge.s-completed { color: var(--ok); }
+.badge.s-failed, .badge.s-interrupted { color: var(--bad); }
+.badge.s-cancelled, .badge.s-queued { color: var(--muted); }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px 18px; }
+.field label.name { display: block; font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+.field .flag { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px; }
+.field .req { color: var(--bad); margin-left: 2px; }
+.field .help { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.field .err, .errors li { color: var(--bad); font-size: 12.5px; }
+.field .err { margin-top: 3px; }
+.field.check { display: flex; gap: 8px; align-items: flex-start; }
+.field.check label.name { margin: 0; }
+input[type=text], select { width: 100%; padding: 6px 8px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
+input[type=text]:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+input.invalid { border-color: var(--bad); }
+.btn { display: inline-block; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; line-height: 1.2;
+  cursor: pointer; white-space: nowrap; text-decoration: none; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn.danger { color: var(--bad); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+a.btn:visited { color: var(--ink); }
+a.btn.primary:visited { color: var(--accent-ink); }
+fieldset.group { border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px 12px; margin: 0; grid-column: 1 / -1; }
+fieldset.group legend { font-size: 12.5px; color: var(--muted); padding: 0 6px; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.seg label { padding: 3px 10px; border: 1px solid var(--line); border-radius: 14px; cursor: pointer; font-size: 12.5px; }
+.seg input { display: none; }
+.seg input:checked + span { color: var(--accent); font-weight: 600; }
+details.adv > summary { cursor: pointer; color: var(--muted); margin: 4px 0 10px; }
+pre.cmd { margin: 0; padding: 10px 12px; background: var(--code); border: 1px solid var(--line);
+  border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+ul.cautions, ul.errors { margin: 6px 0 0; padding-left: 18px; }
+ul.cautions li { color: var(--warn); }
+.hidden { display: none !important; }
+.jobs { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 14px; }
+@media (max-width: 820px) { .jobs { grid-template-columns: 1fr; } }
+.joblist { list-style: none; margin: 0; padding: 0; max-height: 72vh; overflow: auto; }
+.joblist li { padding: 9px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.joblist li:hover { background: var(--chip); }
+.joblist li.sel { background: var(--chip); box-shadow: inset 3px 0 0 var(--accent); }
+.joblist .t { font-weight: 600; }
+.joblist .sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; font-size: 13px; }
+dl.kv dt { color: var(--muted); } dl.kv dd { margin: 0; overflow-wrap: anywhere; }
+pre.log { margin: 0; height: 52vh; overflow: auto; padding: 10px 12px; background: var(--code);
+  border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note { padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--chip); border-radius: 4px; }
+.muted { color: var(--muted); }
+.spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--info);
+  border-right-color: transparent; border-radius: 50%; animation: r 0.8s linear infinite; vertical-align: -1px; }
+@keyframes r { to { transform: rotate(360deg); } }
+dialog { border: 1px solid var(--line); border-radius: 10px; padding: 0; background: var(--panel);
+  color: var(--ink); width: min(760px, 94vw); }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+dialog .dhead { padding: 12px 16px; border-bottom: 1px solid var(--line); font-weight: 600; }
+dialog .dbody { padding: 14px 16px; max-height: 66vh; overflow: auto; }
+dialog .dfoot { padding: 10px 16px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.fslist { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; max-height: 46vh; overflow: auto; }
+.fslist li { padding: 5px 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+.fslist li:hover { background: var(--chip); }
+.fslist li.dir .n::before { content: "\1F4C1  "; }
+.fslist li.file .n::before { content: "\1F4C4  "; }
+.fslist li.dim { opacity: .45; }
+.fslist .s { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg); }
+.card .k { color: var(--muted); font-size: 12px; }
+.card .v { font-size: 20px; font-weight: 650; margin-top: 2px; overflow-wrap: anywhere; }
+.card .u { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.sec { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.sec > summary { padding: 9px 12px; cursor: pointer; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sec .secbody { padding: 0 12px 12px; }
+.sec .units { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+.badge.st-valid { color: var(--ok); } .badge.st-incomplete { color: var(--warn); }
+.badge.st-invalid { color: var(--bad); } .badge.st-missing, .badge.st-empty { color: var(--muted); }
+.tablewrap { overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: 6px; }
+table.data { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+table.data th, table.data td { padding: 4px 9px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.data thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; cursor: pointer; user-select: none; }
+table.data thead th:hover { color: var(--accent); }
+table.data td.num { text-align: right; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+table.data td.na { color: var(--muted); }
+table.data tbody tr:hover { background: var(--chip); }
+.filelist { display: flex; flex-wrap: wrap; gap: 6px; }
+iframe.report { width: 100%; height: 76vh; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+img.fig { max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.toast { position: fixed; right: 16px; bottom: 16px; max-width: min(520px, 92vw); padding: 10px 14px;
+  border-radius: 8px; background: var(--ink); color: var(--bg); box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+</style>
+</head>
+<body>
+<header>
+  <h1>MUTADOCK</h1>
+  <span class="meta grow" id="hdr-meta">connecting…</span>
+  <select id="theme" aria-label="Colour theme" title="Colour theme">
+    <option value="auto">Auto theme</option>
+    <option value="light">Light</option>
+    <option value="dark">Dark</option>
+  </select>
+</header>
+<nav id="nav"></nav>
+<main>
+  <section id="view-run" class="stack">
+    <div class="panel stack">
+      <div class="row">
+        <div class="grow">
+          <div class="row"><h2 id="tool-title"></h2><span class="badge" id="tool-cost"></span></div>
+          <p class="summary" id="tool-summary"></p>
+        </div>
+        <div class="row">
+          <div id="step-picker" class="hidden">
+            <select id="step-select" aria-label="Step tool"></select>
+          </div>
+          <button class="btn" id="reset-form" type="button"
+                  title="Clear this form back to the tool's own defaults">Reset form</button>
+        </div>
+      </div>
+      <div class="note hidden" id="tool-unavailable"></div>
+      <div class="field">
+        <label class="name" for="cwd">Working directory <span class="flag">relative paths resolve here</span></label>
+        <div class="row"><input type="text" id="cwd" class="grow mono"><button class="btn" id="cwd-browse" type="button">Browse…</button></div>
+        <div class="err" id="cwd-err"></div>
+      </div>
+      <div id="form"></div>
+    </div>
+    <div class="panel stack">
+      <div class="row"><strong class="grow">Command</strong>
+        <button class="btn" id="copy-cmd" type="button">Copy</button></div>
+      <pre class="cmd" id="cmd-preview"></pre>
+      <ul class="errors" id="gen-errors"></ul>
+      <ul class="cautions" id="cautions"></ul>
+      <div class="row"><span class="grow muted" id="run-hint"></span>
+        <button class="btn primary" id="run-btn" type="button">Run…</button></div>
+    </div>
+  </section>
+
+  <section id="view-jobs" class="hidden">
+    <div class="jobs">
+      <div class="panel"><div class="row"><strong class="grow">Jobs</strong><span class="muted" id="jobs-summary"></span></div>
+        <ul class="joblist" id="joblist"></ul></div>
+      <div class="panel stack" id="jobdetail">
+        <p class="muted" id="job-empty">Select a job to see its details and live log.</p>
+        <div id="job-body" class="stack hidden">
+          <div class="row"><h2 class="grow" id="job-title"></h2><span class="badge" id="job-status"></span>
+            <button class="btn danger" id="job-cancel" type="button">Cancel</button></div>
+          <div class="note hidden" id="job-note"></div>
+          <pre class="cmd" id="job-cmd"></pre>
+          <div class="row" id="job-actions"></div>
+          <dl class="kv" id="job-kv"></dl>
+          <div class="row"><strong class="grow">Log</strong><span class="muted" id="job-live"></span>
+            <label class="muted"><input type="checkbox" id="follow" checked> follow</label></div>
+          <pre class="log" id="job-log"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-about" class="stack hidden">
+    <div class="panel stack">
+      <h2>About this session</h2>
+      <p class="summary">md_gui runs the MUTADOCK command-line tools for you. Every
+        run is the same command you could type in a terminal — the Command box on
+        each tab shows exactly what will be executed.</p>
+      <dl class="kv" id="about-kv"></dl>
+    </div>
+    <div class="panel stack">
+      <h2>Folders the GUI may read and write</h2>
+      <p class="summary">Paths outside these are refused. Start md_gui with
+        <code>--workdir DIR</code> or <code>--allow-dir DIR</code> to add more.</p>
+      <ul class="fslist" id="about-roots"></ul>
+    </div>
+    <div class="panel stack">
+      <h2>Tools</h2>
+      <div class="tablewrap"><table class="data" id="about-tools"></table></div>
+    </div>
+  </section>
+
+  <section id="view-results" class="stack hidden">
+    <div class="panel stack">
+      <div class="row">
+        <div class="grow">
+          <h2>Results</h2>
+          <p class="summary">Open a MUTADOCK run folder to read its tables, figures and report.</p>
+        </div>
+      </div>
+      <div class="field">
+        <label class="name" for="res-dir">Run folder</label>
+        <div class="row">
+          <input type="text" id="res-dir" class="grow mono">
+          <button class="btn" id="res-browse" type="button">Browse…</button>
+          <button class="btn primary" id="res-open" type="button">Open</button>
+        </div>
+        <div class="err" id="res-err"></div>
+      </div>
+      <div class="row" id="res-recent"></div>
+    </div>
+    <div id="res-body" class="stack hidden">
+      <div class="panel stack">
+        <div class="row"><h2 class="grow" id="res-title"></h2>
+          <button class="btn" id="res-refresh" type="button">Refresh</button>
+          <button class="btn" id="res-report" type="button">Generate report</button></div>
+        <div class="cards" id="res-cards"></div>
+        <div class="note hidden" id="res-note"></div>
+      </div>
+      <div class="panel stack" id="res-files-panel">
+        <div class="row"><strong class="grow">Report &amp; files</strong></div>
+        <div class="filelist" id="res-artifacts"></div>
+        <div id="res-viewer"></div>
+      </div>
+      <div id="res-sections" class="stack"></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="confirm">
+  <div class="dhead">Run this command?</div>
+  <div class="dbody stack">
+    <div class="row"><span class="badge" id="c-cost"></span><span class="muted" id="c-cat"></span></div>
+    <pre class="cmd" id="c-cmd"></pre>
+    <dl class="kv"><dt>Working dir</dt><dd class="mono" id="c-cwd"></dd><dt>Writes to</dt><dd class="mono" id="c-out"></dd></dl>
+    <ul class="cautions" id="c-cautions"></ul>
+    <ul class="errors" id="c-errors"></ul>
+  </div>
+  <div class="dfoot"><button class="btn" id="c-no" type="button">Cancel</button>
+    <button class="btn primary" id="c-yes" type="button">Run</button></div>
+</dialog>
+
+<dialog id="picker">
+  <div class="dhead" id="p-title">Choose a file</div>
+  <div class="dbody">
+    <div class="row"><button class="btn" id="p-up" type="button">↑ Up</button>
+      <select id="p-roots" class="grow" aria-label="Allowed roots"></select></div>
+    <div class="mono muted" id="p-path"></div>
+    <div class="row"><label class="muted"><input type="checkbox" id="p-all"> show all files</label>
+      <label class="muted"><input type="checkbox" id="p-hidden"> hidden</label></div>
+    <ul class="fslist" id="p-list"></ul>
+    <div class="row hidden" id="p-namerow"><label class="muted" for="p-name">File name</label>
+      <input type="text" id="p-name" class="grow mono"></div>
+    <div class="err" id="p-err"></div>
+  </div>
+  <div class="dfoot"><button class="btn" id="p-cancel" type="button">Cancel</button>
+    <button class="btn primary" id="p-use" type="button">Use this folder</button></div>
+</dialog>
+
+<div class="toast hidden" id="toast"></div>
+
+<script nonce="__NONCE__">
+"use strict";
+(() => {
+const TOKEN = document.querySelector('meta[name="mdgui-token"]').content;
+const $ = (id) => document.getElementById(id);
+const TERMINAL = new Set(["completed", "failed", "cancelled", "interrupted"]);
+const TABS = [
+  {id: "quick", label: "Quick run"}, {id: "mutate", label: "Mutation scan"},
+  {id: "dock", label: "Docking"}, {id: "steps", label: "Step tools"},
+  {id: "report", label: "Report"}, {id: "results", label: "Results"},
+  {id: "jobs", label: "Jobs"}, {id: "about", label: "About"},
+];
+const COST_TEXT = {light: "light · seconds–minutes", moderate: "moderate · minutes", hours: "heavy · can take hours"};
+
+const S = { tools: {}, byTab: {}, tab: "quick", tool: null, values: {}, groupSel: {},
+  cwd: "", workdir: "", prep: null, touched: {}, jobs: [], selJob: null, log: null, previewTimer: null,
+  resDir: "", summary: null, tables: {}, recent: [], health: null };
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "text") el.textContent = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v === true) el.setAttribute(k, "");
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false)
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+
+async function api(method, path, body) {
+  const opts = { method, headers: { "X-Mutadock-Token": TOKEN }, credentials: "same-origin" };
+  if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const res = await fetch(path, opts);
+  let data = null;
+  try { data = await res.json(); } catch (_) { data = { error: res.statusText }; }
+  return { ok: res.ok, status: res.status, data };
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), 5000);
+}
+function fmtTime(ts) { return ts ? new Date(ts * 1000).toLocaleString() : "—"; }
+function fmtDur(a, b) {
+  if (!a) return "—"; const s = Math.max(0, Math.round((b || Date.now() / 1000) - a));
+  const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+  return (hh ? hh + "h " : "") + (hh || mm ? mm + "m " : "") + ss + "s";
+}
+function fmtSize(n) { if (n === null || n === undefined) return ""; const u = ["B","KB","MB","GB"]; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + " " + u[i]; }
+
+// ------------------------------------------------------------------ navigation
+function renderNav() {
+  const nav = $("nav"); nav.replaceChildren();
+  for (const t of TABS) {
+    const b = h("button", { type: "button", class: S.tab === t.id ? "active" : "", onclick: () => setTab(t.id) }, t.label);
+    if (t.id === "jobs") {
+      const n = S.jobs.filter(j => !TERMINAL.has(j.status)).length;
+      if (n) b.append(h("span", { class: "count", text: String(n) }));
+    }
+    nav.append(b);
+  }
+}
+function setTab(id) {
+  S.tab = id; renderNav();
+  try { history.replaceState(null, "", "#" + id); } catch (_) { /* ignore */ }
+  $("view-jobs").classList.toggle("hidden", id !== "jobs");
+  $("view-results").classList.toggle("hidden", id !== "results");
+  $("view-about").classList.toggle("hidden", id !== "about");
+  $("view-run").classList.toggle("hidden", id === "jobs" || id === "results" || id === "about");
+  if (id === "jobs") { refreshJobs(); return; }
+  if (id === "about") { renderAbout(); return; }
+  if (id === "results") { renderRecent(); if (!S.summary && (S.resDir || S.workdir)) openResults(S.resDir || S.workdir); return; }
+  const list = S.byTab[id] || [];
+  $("step-picker").classList.toggle("hidden", list.length < 2);
+  if (list.length > 1) {
+    const sel = $("step-select"); sel.replaceChildren(...list.map(n => h("option", { value: n, text: S.tools[n].title + " (" + n + ")" })));
+    const cur = list.includes(S.tool) ? S.tool : list[0]; sel.value = cur; selectTool(cur);
+  } else if (list.length) selectTool(list[0]);
+}
+
+// ------------------------------------------------------------------------ form
+function selectTool(name) {
+  S.tool = name; const spec = S.tools[name];
+  if (!S.values[name]) S.values[name] = restoreForm(spec);
+  if (!S.groupSel[name]) S.groupSel[name] = groupsFromValues(spec, S.values[name]);
+  $("tool-title").textContent = spec.title + "  ·  " + name;
+  $("tool-summary").textContent = spec.summary || "";
+  const cost = $("tool-cost"); cost.className = "badge " + spec.cost; cost.textContent = COST_TEXT[spec.cost] || spec.cost;
+  const un = $("tool-unavailable"); un.classList.toggle("hidden", spec.available);
+  un.textContent = spec.available ? "" : "This tool cannot be loaded in this environment: " + spec.error;
+  renderForm(); schedulePreview(0);
+}
+function initialValues(spec) {
+  const v = {};
+  for (const f of spec.fields) {
+    if (f.type === "flag") v[f.dest] = false;
+    else if (f.type === "tristate") v[f.dest] = !!f.default;
+    else if (f.type === "choice") v[f.dest] = f.default === null ? "" : String(f.default);
+    else v[f.dest] = "";
+  }
+  return v;
+}
+// Which member of each exclusive group the saved values actually use. Without
+// this a restored form shows the first option selected (e.g. "PDB ID") while
+// the command really carries the second (--input), which reads as a bug.
+function groupsFromValues(spec, values) {
+  const sel = initialGroups(spec);
+  for (const grp of spec.groups) {
+    const chosen = grp.dests.find(d => {
+      const v = values[d];
+      return v !== "" && v !== false && v !== null && v !== undefined;
+    });
+    if (chosen) sel[grp.id] = chosen;
+  }
+  return sel;
+}
+function initialGroups(spec) {
+  const g = {};
+  for (const grp of spec.groups) g[grp.id] = grp.required ? grp.dests[0] : "";
+  return g;
+}
+function fieldById(spec, dest) { return spec.fields.find(f => f.dest === dest); }
+
+function renderForm() {
+  const spec = S.tools[S.tool], form = $("form"); form.replaceChildren();
+  const basic = h("div", { class: "fields" }), adv = h("div", { class: "fields" });
+  const doneGroups = new Set();
+  for (const f of spec.fields) {
+    if (f.group !== null && f.group !== undefined) {
+      if (doneGroups.has(f.group)) continue;
+      doneGroups.add(f.group);
+      const grp = spec.groups.find(g => g.id === f.group);
+      const members = grp.dests.map(d => fieldById(spec, d));
+      const target = members.every(m => m.advanced) ? adv : basic;
+      target.append(renderGroup(spec, grp, members));
+      continue;
+    }
+    (f.advanced ? adv : basic).append(renderField(spec, f));
+  }
+  form.append(basic);
+  if (adv.childElementCount) {
+    const d = h("details", { class: "adv" }, h("summary", { text: "Advanced options (" + adv.childElementCount + ")" }), adv);
+    form.append(d);
+  }
+}
+
+function renderGroup(spec, grp, members) {
+  const sel = S.groupSel[spec.name];
+  const fs = h("fieldset", { class: "group" }, h("legend", { text: (grp.required ? "Choose one (required)" : "Choose at most one") }));
+  const seg = h("div", { class: "seg" });
+  const opts = grp.required ? members : [{ dest: "", label: "None" }, ...members];
+  for (const m of opts) {
+    const id = "g" + grp.id + "_" + (m.dest || "none");
+    const inp = h("input", { type: "radio", name: "grp" + grp.id, id, value: m.dest, checked: sel[grp.id] === m.dest,
+      onchange: () => {
+        sel[grp.id] = m.dest;
+        for (const o of members) {
+          if (o.dest !== m.dest) S.values[spec.name][o.dest] = o.type === "flag" ? false : "";
+          else if (o.type === "flag") S.values[spec.name][o.dest] = true;
+        }
+        renderForm(); schedulePreview();
+      } });
+    seg.append(h("label", { for: id }, inp, h("span", { text: m.label + (m.flag ? "  " + m.flag : "") })));
+  }
+  fs.append(seg);
+  const chosen = members.find(m => m.dest === sel[grp.id]);
+  if (chosen && chosen.type !== "flag") fs.append(renderField(spec, chosen, true));
+  else if (chosen) fs.append(h("div", { class: "help", text: chosen.help }));
+  return fs;
+}
+
+function renderField(spec, f, inGroup) {
+  const vals = S.values[spec.name], id = "f_" + f.dest;
+  const flagTxt = f.flags.join(", ");
+  const errEl = h("div", { class: "err", id: "err_" + f.dest });
+  const help = f.help ? h("div", { class: "help", text: f.help }) : null;
+  if (f.type === "flag" || f.type === "tristate") {
+    const cb = h("input", { type: "checkbox", id, checked: !!vals[f.dest],
+      onchange: (e) => { vals[f.dest] = e.target.checked; schedulePreview(); } });
+    return h("div", { class: "field check" }, cb,
+      h("div", {}, h("label", { class: "name", for: id }, f.label, h("span", { class: "flag", text: flagTxt })), help, errEl));
+  }
+  const label = h("label", { class: "name", for: id }, f.label,
+    (f.required || inGroup) ? h("span", { class: "req", text: "*" }) : null, h("span", { class: "flag", text: flagTxt }));
+  let input;
+  if (f.type === "choice") {
+    input = h("select", { id, onchange: (e) => { vals[f.dest] = e.target.value; schedulePreview(); } },
+      (f.required || f.default !== null) ? null : h("option", { value: "", text: "— default —" }),
+      ...f.choices.map(c => h("option", { value: String(c), text: String(c) + (c === f.default ? "  (default)" : "") })));
+    input.value = vals[f.dest] ?? "";
+  } else {
+    let ph = "";
+    if (f.default !== null && f.default !== undefined && f.default !== "") ph = "default: " + (Array.isArray(f.default) ? f.default.join(" ") : f.default);
+    else if (f.nargs) ph = f.nargs + " values separated by spaces";
+    else if (f.metavar) ph = f.metavar;
+    input = h("input", { type: "text", id, value: vals[f.dest] ?? "", placeholder: ph, spellcheck: "false",
+      class: f.widget ? "mono grow" : "", inputmode: (f.type === "int" || f.type === "float") ? "decimal" : null,
+      oninput: (e) => { vals[f.dest] = e.target.value; schedulePreview(); } });
+  }
+  let control = input;
+  if (f.widget) {
+    const b = h("button", { class: "btn", type: "button", text: "Browse…",
+      onclick: () => openPicker(f.widget, f.exts, vals[f.dest], (p) => { vals[f.dest] = p; input.value = p; schedulePreview(0); }) });
+    control = h("div", { class: "row" }, input, b);
+  }
+  return h("div", { class: "field" }, label, control, help, errEl);
+}
+
+// --------------------------------------------------------------------- preview
+function schedulePreview(delay) {
+  clearTimeout(S.previewTimer);
+  S.previewTimer = setTimeout(preview, delay === undefined ? 300 : delay);
+}
+function payload() { return { tool: S.tool, values: S.values[S.tool], cwd: S.cwd || null }; }
+async function preview() {
+  const tool = S.tool;
+  const r = await api("POST", "/api/preview", payload());
+  if (tool !== S.tool) return;
+  if (!r.ok) { $("cmd-preview").textContent = ""; showErrors({ _: r.data.error || "Preview failed" }); return null; }
+  S.prep = r.data;
+  $("cmd-preview").textContent = r.data.display;
+  // Don't shout about required fields on a form nobody has touched yet.
+  const touched = !!S.touched[tool];
+  showErrors(touched ? r.data.errors : {});
+  const cl = $("cautions"); cl.replaceChildren(...r.data.cautions.map(c => h("li", { text: c })));
+  $("run-hint").textContent = r.data.ok ? (r.data.output ? "Writes to: " + r.data.output : "")
+    : (touched ? "Fix the highlighted fields to run." : "Fill in the required (*) fields.");
+  $("run-btn").disabled = !S.tools[tool].available;
+  return r.data;
+}
+function showErrors(errors) {
+  for (const el of document.querySelectorAll(".field .err")) if (el.id !== "p-err") el.textContent = "";
+  for (const el of document.querySelectorAll("input.invalid")) el.classList.remove("invalid");
+  const gen = [];
+  for (const [k, msg] of Object.entries(errors || {})) {
+    if (k === "_cwd") { $("cwd-err").textContent = msg; $("cwd").classList.add("invalid"); continue; }
+    const el = $("err_" + k);
+    if (el) { el.textContent = msg; const inp = $("f_" + k); if (inp) inp.classList.add("invalid"); }
+    else gen.push(msg);
+  }
+  $("gen-errors").replaceChildren(...[...new Set(gen)].map(m => h("li", { text: m })));
+}
+
+// ------------------------------------------------------------------------- run
+async function onRun() {
+  S.touched[S.tool] = true;
+  const prep = await preview();
+  if (!prep || !prep.ok) return;
+  $("c-cost").className = "badge " + prep.cost; $("c-cost").textContent = COST_TEXT[prep.cost] || prep.cost;
+  $("c-cat").textContent = prep.category === "light" ? "starts immediately" : "queued behind other compute jobs if one is running";
+  $("c-cmd").textContent = prep.display; $("c-cwd").textContent = prep.cwd; $("c-out").textContent = prep.output || "(tool default)";
+  $("c-cautions").replaceChildren(...prep.cautions.map(c => h("li", { text: c })));
+  $("c-errors").replaceChildren();
+  $("c-yes").disabled = false;
+  $("confirm").showModal();
+}
+async function onConfirm() {
+  $("c-yes").disabled = true;
+  const r = await api("POST", "/api/run", payload());
+  if (!r.ok) {
+    const msgs = r.data.errors ? Object.values(r.data.errors) : [r.data.error || ("HTTP " + r.status)];
+    $("c-errors").replaceChildren(...msgs.map(m => h("li", { text: m })));
+    if (r.data.errors) showErrors(r.data.errors);
+    return;
+  }
+  $("confirm").close();
+  S.selJob = r.data.job.id; S.log = null;
+  setTab("jobs");
+}
+
+// ---------------------------------------------------------------------- picker
+const P = { mode: "file", exts: null, cb: null, path: null };
+function openPicker(mode, exts, current, cb) {
+  const tool = S.tool;
+  Object.assign(P, { mode, exts, cb: (p) => { S.touched[tool] = true; saveForm(tool); cb(p); } });
+  $("p-title").textContent = { file: "Choose a file", dir: "Choose a folder", outdir: "Choose an output folder", outfile: "Choose where to save" }[mode] || "Choose";
+  $("p-use").textContent = mode === "outfile" ? "Use this name" : "Use this folder";
+  $("p-use").classList.toggle("hidden", mode === "file");
+  $("p-namerow").classList.toggle("hidden", mode !== "outfile");
+  $("p-name").value = "";
+  $("p-err").textContent = "";
+  let start = null;
+  if (current) {
+    const cur = String(current).trim();
+    if (mode === "outfile") { const i = cur.lastIndexOf("/"); $("p-name").value = i >= 0 ? cur.slice(i + 1) : cur; start = i > 0 ? cur.slice(0, i) : null; }
+    else if (mode === "file") { const i = cur.lastIndexOf("/"); start = i > 0 ? cur.slice(0, i) : null; }
+    else start = cur;
+  }
+  if (start && !start.startsWith("/")) start = (S.cwd || S.workdir) + "/" + start;
+  loadDir(start || S.cwd || S.workdir).then((ok) => { if (!ok) loadDir(S.cwd || S.workdir); });
+  $("picker").showModal();
+}
+async function loadDir(path) {
+  const q = "/api/ls?path=" + encodeURIComponent(path || "") + ($("p-hidden").checked ? "&hidden=1" : "");
+  const r = await api("GET", q);
+  if (!r.ok) { $("p-err").textContent = r.data.error || "Cannot list folder"; return false; }
+  $("p-err").textContent = "";
+  P.path = r.data.path; P.parent = r.data.parent;
+  $("p-path").textContent = r.data.path;
+  $("p-up").disabled = !r.data.parent;
+  const roots = $("p-roots");
+  roots.replaceChildren(...r.data.roots.map(x => h("option", { value: x.path, text: x.path + (x.tool ? "" : "  (view only)") })));
+  const owning = r.data.roots.map(x => x.path).filter(p => r.data.path === p || r.data.path.startsWith(p.endsWith("/") ? p : p + "/")).sort((a, b) => b.length - a.length)[0];
+  if (owning) roots.value = owning;
+  const showAll = $("p-all").checked;
+  const list = $("p-list"); list.replaceChildren();
+  for (const e of r.data.entries) {
+    const match = e.dir || showAll || !P.exts || P.exts.some(x => e.name.toLowerCase().endsWith(x));
+    const selectable = e.dir || P.mode === "file" || P.mode === "outfile";
+    const li = h("li", { class: (e.dir ? "dir" : "file") + (match ? "" : " dim") },
+      h("span", { class: "n", text: e.name }), h("span", { class: "s", text: e.dir ? "" : fmtSize(e.size) }));
+    li.addEventListener("click", () => {
+      if (e.dir) { loadDir(e.path); return; }
+      if (P.mode === "file") { P.cb(e.path); $("picker").close(); }
+      else if (P.mode === "outfile") { $("p-name").value = e.name; }
+    });
+    if (!e.dir && !selectable) li.classList.add("dim");
+    list.append(li);
+  }
+  if (!r.data.entries.length) list.append(h("li", { class: "dim", text: "(empty)" }));
+  return true;
+}
+function onPickerUse() {
+  if (!P.path) return;
+  if (P.mode === "outfile") {
+    const name = $("p-name").value.trim();
+    if (!name || name.includes("/")) { $("p-err").textContent = "Enter a file name (no slashes)."; return; }
+    P.cb(P.path.replace(/\/$/, "") + "/" + name);
+  } else P.cb(P.path);
+  $("picker").close();
+}
+
+// ------------------------------------------------------------------------ jobs
+let jobsTimer = null;
+async function refreshJobs() {
+  const r = await api("GET", "/api/jobs");
+  if (r.ok) { S.jobs = r.data.jobs; renderNav(); if (S.tab === "jobs") renderJobs(); }
+  clearTimeout(jobsTimer);
+  const active = S.jobs.some(j => !TERMINAL.has(j.status));
+  jobsTimer = setTimeout(refreshJobs, S.tab === "jobs" || active ? 2000 : 8000);
+}
+function renderJobs() {
+  const ul = $("joblist"); ul.replaceChildren();
+  if (!S.selJob && S.jobs.length) S.selJob = S.jobs[0].id;
+  const active = S.jobs.filter(j => !TERMINAL.has(j.status)).length;
+  $("jobs-summary").textContent = S.jobs.length ? (active + " active · " + S.jobs.length + " total") : "";
+  if (!S.jobs.length) ul.append(h("li", { class: "muted", text: "No jobs yet. Fill in a form and press Run." }));
+  for (const j of S.jobs) {
+    const li = h("li", { class: j.id === S.selJob ? "sel" : "", onclick: () => { S.selJob = j.id; S.log = null; renderJobs(); } },
+      h("div", { class: "row" }, h("span", { class: "t grow", text: j.tool }), statusBadge(j)),
+      h("div", { class: "sub", text: fmtTime(j.created) + (j.queue_position ? "  ·  queue #" + j.queue_position : "") }),
+      h("div", { class: "sub mono", text: (j.display || "").slice(0, 140) }));
+    ul.append(li);
+  }
+  renderJobDetail();
+}
+function statusBadge(j) {
+  const b = h("span", { class: "badge s-" + j.status });
+  if (j.status === "running" || j.status === "cancelling") b.append(h("span", { class: "spin" }), " ");
+  b.append(j.status + (j.status === "failed" && j.returncode !== null ? " (" + j.returncode + ")" : ""));
+  return b;
+}
+function renderJobDetail() {
+  const j = S.jobs.find(x => x.id === S.selJob);
+  $("job-empty").classList.toggle("hidden", !!j);
+  $("job-body").classList.toggle("hidden", !j);
+  if (!j) return;
+  $("job-title").textContent = j.tool;
+  const st = $("job-status"); st.replaceWith(Object.assign(statusBadge(j), { id: "job-status" }));
+  $("job-cancel").classList.toggle("hidden", !(j.status === "running" || j.status === "queued"));
+  $("job-note").classList.toggle("hidden", !j.note); $("job-note").textContent = j.note || "";
+  $("job-cmd").textContent = j.display;
+  const kv = $("job-kv"); kv.replaceChildren();
+  const actions = $("job-actions"); actions.replaceChildren();
+  // results_dir is the run folder; output may be a single file (md_ddg_*,
+  // md_csv_sort) or md_report's reports/ subfolder.
+  const resultsDir = j.results_dir || j.output;
+  if (resultsDir) {
+    actions.append(h("button", { class: "btn", type: "button", text: "Open results",
+      onclick: () => { setTab("results"); openResults(resultsDir); } }));
+  }
+  actions.append(h("button", { class: "btn", type: "button", text: "Re-run / edit",
+    onclick: () => reuseJob(j) }));
+  const rows = [["Working dir", j.cwd], ["Output", j.output || "(tool default)"], ["Created", fmtTime(j.created)],
+    ["Started", fmtTime(j.started)], ["Duration", j.started ? fmtDur(j.started, j.ended) : "—"],
+    ["PID", j.pid ?? "—"], ["Exit code", j.returncode ?? "—"], ["Job id", j.id]];
+  for (const [k, v] of rows) kv.append(h("dt", { text: k }), h("dd", { class: "mono", text: String(v) }));
+  if (!S.log || S.log.id !== j.id) startLog(j.id);
+}
+
+// Log view: incremental byte offsets; "\r" rewrites the current line (tqdm).
+function startLog(id) {
+  clearTimeout(S.log && S.log.timer);
+  S.log = { id, offset: null, lines: [], cur: "", pendingCR: false, timer: null, done: false };
+  $("job-log").textContent = ""; $("job-live").textContent = "";
+  pollLog();
+}
+function feed(L, text) {
+  for (const ch of text) {
+    if (ch === "\n") { L.lines.push(L.cur); L.cur = ""; L.pendingCR = false; continue; }
+    if (L.pendingCR) { L.cur = ""; L.pendingCR = false; }
+    if (ch === "\r") { L.pendingCR = true; continue; }
+    L.cur += ch;
+  }
+  if (L.lines.length > 20000) L.lines.splice(0, L.lines.length - 20000);
+}
+async function pollLog() {
+  const L = S.log; if (!L) return;
+  const q = "/api/jobs/" + L.id + "/log?offset=" + (L.offset === null ? "tail" : L.offset);
+  const r = await api("GET", q);
+  if (S.log !== L) return;
+  if (r.ok) {
+    if (L.offset === null && r.data.truncated) L.lines.push("… (earlier output omitted — showing the last 256 KB) …");
+    feed(L, r.data.text);
+    const grew = r.data.next_offset !== L.offset;
+    L.offset = r.data.next_offset;
+    if (grew) {
+      const pre = $("job-log");
+      pre.textContent = L.lines.join("\n") + (L.lines.length ? "\n" : "") + L.cur;
+      if ($("follow").checked) pre.scrollTop = pre.scrollHeight;
+    }
+    const terminal = TERMINAL.has(r.data.status);
+    const more = r.data.next_offset < r.data.size;
+    $("job-live").textContent = terminal ? "" : "live";
+    if (terminal && !more) { L.done = true; return; }
+    L.timer = setTimeout(pollLog, more ? 50 : 1000);
+  } else {
+    L.timer = setTimeout(pollLog, 3000);
+  }
+}
+function reuseJob(j) {
+  const spec = S.tools[j.tool];
+  if (!spec) { toast(j.tool + " is not available in this session."); return; }
+  if (j.values && Object.keys(j.values).length) {
+    S.values[j.tool] = Object.assign(initialValues(spec), j.values);
+    S.groupSel[j.tool] = groupsFromValues(spec, S.values[j.tool]);
+  }
+  S.cwd = j.cwd; $("cwd").value = j.cwd;
+  S.touched[j.tool] = true;
+  saveForm(j.tool);
+  setTab(spec.tab);
+  if (S.tool !== j.tool) { const sel = $("step-select"); if (sel) sel.value = j.tool; selectTool(j.tool); }
+  schedulePreview(0);
+}
+
+async function onCancelJob() {
+  const j = S.jobs.find(x => x.id === S.selJob); if (!j) return;
+  if (j.status === "running" && !confirm("Cancel this running job? Its whole process tree will be terminated.")) return;
+  const r = await api("POST", "/api/jobs/" + j.id + "/cancel", {});
+  if (!r.ok) toast(r.data.error || "Cancel failed");
+  refreshJobs();
+  if (S.log && S.log.done) startLog(j.id);
+}
+
+// --------------------------------------------------------------------- results
+const STATUS_HINT = {
+  valid: "", empty: "file present, no data rows", missing: "no file of this kind",
+  invalid: "unreadable or unexpected columns", incomplete: "still running, or stopped part-way",
+};
+function fileUrl(path, download) {
+  return "/files?path=" + encodeURIComponent(path) + (download ? "&download=1" : "");
+}
+function fmtNum(v, digits) {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  if (!isFinite(n)) return null;
+  return n.toFixed(digits === undefined ? 2 : digits);
+}
+function rememberRun(dir) {
+  S.recent = [dir, ...S.recent.filter(d => d !== dir)].slice(0, 6);
+  lsSet("mdgui.recentRuns", S.recent);
+  renderRecent();
+}
+function renderRecent() {
+  const box = $("res-recent"); box.replaceChildren();
+  if (!S.recent.length) return;
+  box.append(h("span", { class: "muted", text: "Recent:" }));
+  for (const d of S.recent) {
+    const short = d.split("/").filter(Boolean).slice(-2).join("/") || d;
+    box.append(h("button", { class: "btn", type: "button", title: d, text: short,
+      onclick: () => openResults(d) }));
+  }
+}
+
+async function openResults(dir) {
+  if (!dir) return;
+  $("res-err").textContent = "";
+  const r = await api("GET", "/api/run-summary?dir=" + encodeURIComponent(dir));
+  if (!r.ok) {
+    $("res-err").textContent = r.data.error || "Cannot open that folder";
+    $("res-body").classList.add("hidden");
+    return;
+  }
+  S.summary = r.data; S.resDir = r.data.dir; S.tables = {};
+  $("res-dir").value = r.data.dir;
+  rememberRun(r.data.dir);
+  renderResults();
+}
+
+function renderResults() {
+  const sum = S.summary;
+  $("res-body").classList.remove("hidden");
+  $("res-title").textContent = sum.name;
+  const note = $("res-note");
+  note.classList.toggle("hidden", sum.is_run);
+  note.textContent = sum.is_run ? "" :
+    "No MUTADOCK result files found here. Pick the folder your run wrote its CSVs into.";
+
+  // Headline cards: a missing number shows "—", never 0.
+  const hd = sum.headline, cards = $("res-cards"); cards.replaceChildren();
+  const card = (k, v, u) => cards.append(h("div", { class: "card" },
+    h("div", { class: "k", text: k }), h("div", { class: "v", text: v === null || v === undefined ? "—" : String(v) }),
+    u ? h("div", { class: "u", text: u }) : null));
+  card("Substitutions scored", hd.n_scored || "—", hd.n_ddg ? hd.n_ddg + " with ΔΔG" : null);
+  card("Best ΔΔG", fmtNum(hd.best_ddg), hd.best_ddg_kcal !== undefined
+    ? "REU · " + fmtNum(hd.best_ddg_kcal) + " kcal/mol (×" + hd.reu_to_kcal + ")"
+    : "REU — not kcal/mol");
+  card("Stabilizing", hd.n_stabilizing === null || hd.n_stabilizing === undefined ? "—" : hd.n_stabilizing, "ΔΔG < 0");
+  card("Best affinity", fmtNum(hd.best_affinity, 3), hd.n_docked ? "kcal/mol · " + hd.n_docked + " docked" : "kcal/mol");
+  const proto = hd.protocol ? (Array.isArray(hd.protocol) ? hd.protocol.join(", ") : hd.protocol) : null;
+  if (proto) card("ΔΔG protocol", proto, hd.replicates ? hd.replicates + " replicate(s)" : null);
+  if (hd.seed !== null && hd.seed !== undefined) card("Vina seed", Array.isArray(hd.seed) ? hd.seed.join(", ") : hd.seed,
+    "affinities compare only within one box + seed");
+
+  renderArtifacts(sum.artifacts);
+  const wrap = $("res-sections"); wrap.replaceChildren();
+  for (const sec of sum.sections) wrap.append(renderSection(sec));
+}
+
+function renderArtifacts(a) {
+  const box = $("res-artifacts"); box.replaceChildren();
+  $("res-viewer").replaceChildren();
+  for (const rep of a.reports) {
+    if (rep.kind === "html") {
+      box.append(h("button", { class: "btn primary", type: "button", text: "View " + rep.name,
+        onclick: () => showReport(rep.path) }));
+      box.append(h("a", { class: "btn", href: fileUrl(rep.path), target: "_blank", rel: "noopener",
+        text: "Open in new tab" }));
+    } else {
+      box.append(h("a", { class: "btn", href: fileUrl(rep.path, true), text: "Download " + rep.name }));
+    }
+  }
+  if (a.figures.length) {
+    box.append(h("button", { class: "btn", type: "button", text: "Figures (" + a.figures.length + ")",
+      onclick: () => showFigures(a.figures) }));
+  }
+  if (a.logs.length) {
+    box.append(h("button", { class: "btn", type: "button", text: "Docking logs (" + a.logs.length + ")",
+      onclick: () => showFileList("Docking logs", a.logs) }));
+  }
+  if (a.poses.length) {
+    box.append(h("button", { class: "btn", type: "button", text: "Poses (" + a.poses.length + ")",
+      onclick: () => showFileList("Docked poses (SDF)", a.poses) }));
+  }
+  if (a.n_mutant_pdbs) box.append(h("span", { class: "badge", text: a.n_mutant_pdbs + " mutant PDB(s)" }));
+  if (!box.childElementCount) box.append(h("span", { class: "muted", text: "No report yet — press “Generate report”." }));
+}
+
+function showReport(path) {
+  const v = $("res-viewer"); v.replaceChildren();
+  // sandbox: the report's own scripts (NGL) run, but in an opaque origin with
+  // no access to this page, its cookie or the API.
+  v.append(h("iframe", { class: "report", src: fileUrl(path), sandbox: "allow-scripts allow-downloads allow-popups",
+    title: "MUTADOCK report" }));
+}
+function showFigures(figs) {
+  const v = $("res-viewer"); v.replaceChildren();
+  for (const f of figs) {
+    v.append(h("div", { class: "stack" }, h("div", { class: "muted", text: f.name }),
+      h("img", { class: "fig", src: fileUrl(f.path), alt: f.name, loading: "lazy" })));
+  }
+}
+function showFileList(title, items) {
+  const v = $("res-viewer"); v.replaceChildren();
+  const list = h("ul", { class: "fslist" });
+  for (const it of items) {
+    list.append(h("li", { class: "file" },
+      h("a", { class: "n", href: fileUrl(it.path), target: "_blank", rel: "noopener", text: it.name })));
+  }
+  v.append(h("div", { class: "stack" }, h("strong", { text: title }), list));
+}
+
+function renderSection(sec) {
+  const open = sec.status === "valid" || sec.status === "incomplete";
+  const det = h("details", { class: "sec", open: open });
+  const hint = STATUS_HINT[sec.status];
+  det.append(h("summary", {},
+    h("strong", { text: sec.label }),
+    h("span", { class: "badge st-" + sec.status, text: sec.status }),
+    h("span", { class: "muted", text: sec.rows ? sec.rows.toLocaleString() + " rows" : (hint || "") })));
+  const body = h("div", { class: "secbody" });
+  body.append(h("div", { class: "units", text: sec.units }));
+  if (sec.detail) body.append(h("div", { class: "note", text: sec.detail }));
+  if (sec.file) {
+    body.append(h("div", { class: "row" },
+      h("span", { class: "muted mono grow", text: sec.file.split("/").pop() }),
+      h("a", { class: "btn", href: fileUrl(sec.file, true), text: "Download CSV" })));
+  }
+  if (open && sec.rows) {
+    const host = h("div", { class: "stack" });
+    body.append(host);
+    const st = S.tables[sec.key] = { path: sec.file, columns: sec.columns, value: sec.value_column,
+      offset: 0, limit: 50, sort: sec.value_column, desc: false, host: host, total: sec.rows };
+    loadTable(sec.key);
+  }
+  det.append(body);
+  return det;
+}
+
+async function loadTable(key) {
+  const st = S.tables[key]; if (!st) return;
+  const q = "/api/csv?path=" + encodeURIComponent(st.path) + "&offset=" + st.offset +
+    "&limit=" + st.limit + (st.sort ? "&sort=" + encodeURIComponent(st.sort) : "") + (st.desc ? "&desc=1" : "");
+  const r = await api("GET", q);
+  if (!r.ok) { st.host.replaceChildren(h("div", { class: "err", text: r.data.error || "Cannot read CSV" })); return; }
+  renderTable(key, r.data);
+}
+
+function isNumeric(v) {
+  return v !== "" && v !== null && isFinite(Number(v));
+}
+// Show a number the way the CSV meant it: integers stay integral, and a long
+// float is trimmed to 3 dp without inventing precision on short ones.
+function fmtCell(v) {
+  if (!isNumeric(v)) return String(v);
+  const text = String(v).trim();
+  if (!text.includes(".") && !text.includes("e") && !text.includes("E")) return text;
+  const n = Number(text);
+  if (Number.isInteger(n) && Math.abs(n) < 1e15) return String(n);
+  const decimals = (text.split(".")[1] || "").length;
+  return decimals > 3 ? n.toFixed(3) : text;
+}
+
+function renderTable(key, page) {
+  const st = S.tables[key];
+  st.total = page.total;
+  const host = st.host; host.replaceChildren();
+  if (page.note) host.append(h("div", { class: "note", text: page.note }));
+  const table = h("table", { class: "data" });
+  const thead = h("thead"), tr = h("tr");
+  for (const col of page.columns) {
+    const active = page.sort === col;
+    tr.append(h("th", { title: "Sort by " + col, text: col + (active ? (page.desc ? "  ▼" : "  ▲") : ""),
+      onclick: () => { st.desc = active ? !st.desc : false; st.sort = col; st.offset = 0; loadTable(key); } }));
+  }
+  thead.append(tr); table.append(thead);
+  const tbody = h("tbody");
+  for (const row of page.rows) {
+    const trr = h("tr");
+    for (const col of page.columns) {
+      const v = row[col];
+      if (v === null || v === undefined) { trr.append(h("td", { class: "na", text: "—" })); continue; }
+      trr.append(h("td", { class: isNumeric(v) ? "num" : "", text: fmtCell(v), title: String(v) }));
+    }
+    tbody.append(trr);
+  }
+  table.append(tbody);
+  host.append(h("div", { class: "tablewrap" }, table));
+  const from = page.total ? page.offset + 1 : 0, to = Math.min(page.offset + page.limit, page.total);
+  host.append(h("div", { class: "row" },
+    h("span", { class: "muted grow", text: from + "–" + to + " of " + page.total.toLocaleString() +
+      (page.sorted ? "  ·  sorted by " + page.sort : "  ·  file order") }),
+    h("button", { class: "btn", type: "button", text: "◀ Prev", disabled: page.offset <= 0,
+      onclick: () => { st.offset = Math.max(0, st.offset - st.limit); loadTable(key); } }),
+    h("button", { class: "btn", type: "button", text: "Next ▶", disabled: to >= page.total,
+      onclick: () => { st.offset = st.offset + st.limit; loadTable(key); } }),
+    h("select", { "aria-label": "Rows per page",
+      onchange: (e) => { st.limit = Number(e.target.value); st.offset = 0; loadTable(key); } },
+      ...[25, 50, 100, 250, 1000].map(n => h("option", { value: String(n), selected: n === st.limit, text: n + " / page" })))));
+}
+
+async function generateReportForRun() {
+  const dir = S.resDir; if (!dir) return;
+  const r = await api("POST", "/api/run", { tool: "md_report", values: { dir: dir }, cwd: dir });
+  if (!r.ok) { toast((r.data.errors ? Object.values(r.data.errors)[0] : r.data.error) || "Could not start md_report"); return; }
+  toast("Report job started — watch it on the Jobs tab.");
+  S.selJob = r.data.job.id; S.log = null;
+  refreshJobs();
+}
+
+// ------------------------------------------------------- preferences (local)
+// Per-viewer conveniences only: everything here lives in this browser, may be
+// absent (private window, cleared data) and is never required for correctness.
+function lsGet(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : JSON.parse(raw);
+  } catch (_) { return fallback; }
+}
+function lsSet(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* ignore */ }
+}
+function lsDel(key) {
+  try { localStorage.removeItem(key); } catch (_) { /* ignore */ }
+}
+
+// Scoped to the working directory: every project served on this port shares
+// one browser origin, so an unscoped key would pre-fill another project's
+// absolute paths.
+const FORM_KEY = "mdgui.form.";
+function formKey(tool) { return FORM_KEY + (S.workdir || "") + "|" + tool; }
+let saveTimer = null;
+function saveForm(tool) {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => lsSet(formKey(tool), S.values[tool]), 400);
+}
+// Only keep values for fields the tool still declares, so a renamed or removed
+// flag in a newer MUTADOCK cannot resurrect itself from a stale browser store.
+function restoreForm(spec) {
+  const base = initialValues(spec);
+  const saved = lsGet(formKey(spec.name), null);
+  if (!saved || typeof saved !== "object") return base;
+  for (const f of spec.fields) {
+    if (!(f.dest in saved)) continue;
+    const v = saved[f.dest];
+    const want = typeof base[f.dest];
+    if (typeof v === want || (want === "string" && (typeof v === "number"))) {
+      base[f.dest] = want === "string" ? String(v) : v;
+    }
+  }
+  return base;
+}
+function resetForm() {
+  const tool = S.tool; if (!tool) return;
+  lsDel(formKey(tool));
+  S.values[tool] = initialValues(S.tools[tool]);
+  S.groupSel[tool] = initialGroups(S.tools[tool]);
+  S.touched[tool] = false;
+  renderForm();
+  schedulePreview(0);
+  toast(tool + " form reset to defaults.");
+}
+
+function applyTheme(mode) {
+  const root = document.documentElement;
+  if (mode === "auto") root.removeAttribute("data-theme");
+  else root.setAttribute("data-theme", mode);
+  lsSet("mdgui.theme", mode);
+}
+
+// ----------------------------------------------------------------- about tab
+function renderAbout() {
+  const hd = S.health; if (!hd) return;
+  const kv = $("about-kv"); kv.replaceChildren();
+  const rows = [
+    ["GUI version", hd.gui_version],
+    ["MUTADOCK (package)", hd.mutadock.package],
+    ["MUTADOCK (installed)", hd.mutadock.installed],
+    ["Python", hd.python_version + "  ·  " + hd.python],
+    ["Platform", hd.platform],
+    ["Working directory", hd.workdir],
+    ["Job history & logs", hd.state_dir],
+    ["Concurrent compute jobs", String(hd.max_jobs)],
+    ["Server PID", String(hd.pid)],
+  ];
+  if (hd.mutadock.package !== hd.mutadock.installed) {
+    rows.push(["Note", "The imported package and the installed distribution " +
+      "report different versions; md_gui runs the imported one."]);
+  }
+  for (const [k, v] of rows) kv.append(h("dt", { text: k }), h("dd", { class: "mono", text: v }));
+
+  const roots = $("about-roots"); roots.replaceChildren();
+  for (const r of hd.roots) {
+    roots.append(h("li", { class: "dir" },
+      h("span", { class: "n mono", text: r.path }),
+      h("span", { class: "s", text: r.tool ? "read + write" : "view only" })));
+  }
+
+  const table = $("about-tools"); table.replaceChildren();
+  table.append(h("thead", {}, h("tr", {},
+    h("th", { text: "Tool" }), h("th", { text: "Purpose" }),
+    h("th", { text: "Typical cost" }), h("th", { text: "Status" }))));
+  const body = h("tbody");
+  for (const name of Object.keys(S.tools)) {
+    const t = S.tools[name];
+    body.append(h("tr", {},
+      h("td", { class: "mono", text: name }),
+      h("td", { title: t.summary, text: t.title }),
+      h("td", {}, h("span", { class: "badge " + t.cost, text: COST_TEXT[t.cost] || t.cost })),
+      h("td", {}, t.available
+        ? h("span", { class: "badge st-valid", text: "available" })
+        : h("span", { class: "badge st-invalid", title: t.error || "", text: "unavailable" }))));
+  }
+  table.append(body);
+}
+
+// ------------------------------------------------------------------------ init
+async function init() {
+  const [hr, tr] = await Promise.all([api("GET", "/api/health"), api("GET", "/api/tools")]);
+  if (!hr.ok || !tr.ok) {
+    $("hdr-meta").textContent = "Not connected: " + ((hr.data && hr.data.error) || (tr.data && tr.data.error) || "error") + " — reopen the URL printed by md_gui.";
+    return;
+  }
+  const hd = S.health = hr.data;
+  $("hdr-meta").textContent = "GUI " + hd.gui_version + " · mutadock " + hd.mutadock.package +
+    " · Python " + hd.python_version + " · workdir " + hd.workdir + " · max " + hd.max_jobs + " compute job(s)";
+  S.workdir = tr.data.workdir; S.cwd = S.workdir; $("cwd").value = S.cwd;
+  S.resDir = S.workdir; $("res-dir").value = S.workdir;
+  for (const t of tr.data.tools) { S.tools[t.name] = t; (S.byTab[t.tab] = S.byTab[t.tab] || []).push(t.name); }
+  $("cwd").addEventListener("input", (e) => { S.cwd = e.target.value.trim(); $("cwd-err").textContent = ""; e.target.classList.remove("invalid"); schedulePreview(); });
+  $("cwd-browse").addEventListener("click", () => openPicker("dir", null, S.cwd, (p) => { S.cwd = p; $("cwd").value = p; schedulePreview(0); }));
+  $("step-select").addEventListener("change", (e) => selectTool(e.target.value));
+  $("copy-cmd").addEventListener("click", async () => {
+    const txt = $("cmd-preview").textContent; if (!txt) return;
+    try { await navigator.clipboard.writeText(txt); toast("Command copied."); }
+    catch (_) { const r = document.createRange(); r.selectNodeContents($("cmd-preview")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Press Ctrl+C to copy."); }
+  });
+  $("run-btn").addEventListener("click", onRun);
+  $("c-no").addEventListener("click", () => $("confirm").close());
+  $("c-yes").addEventListener("click", onConfirm);
+  $("p-cancel").addEventListener("click", () => $("picker").close());
+  $("p-use").addEventListener("click", onPickerUse);
+  const touch = () => { if (S.tool) { S.touched[S.tool] = true; saveForm(S.tool); } };
+  $("view-run").addEventListener("input", touch, true);
+  $("view-run").addEventListener("change", touch, true);
+  $("p-up").addEventListener("click", () => P.parent && loadDir(P.parent));
+  $("p-roots").addEventListener("change", (e) => loadDir(e.target.value));
+  $("p-all").addEventListener("change", () => loadDir(P.path));
+  $("p-hidden").addEventListener("change", () => loadDir(P.path));
+  $("job-cancel").addEventListener("click", onCancelJob);
+  $("res-open").addEventListener("click", () => openResults($("res-dir").value.trim()));
+  $("res-dir").addEventListener("keydown", (e) => { if (e.key === "Enter") openResults($("res-dir").value.trim()); });
+  $("res-browse").addEventListener("click", () => openPicker("dir", null, S.resDir || S.workdir, (pth) => openResults(pth)));
+  $("res-refresh").addEventListener("click", () => openResults(S.resDir));
+  $("res-report").addEventListener("click", generateReportForRun);
+  $("reset-form").addEventListener("click", resetForm);
+  const theme = lsGet("mdgui.theme", "auto");
+  applyTheme(theme === "light" || theme === "dark" ? theme : "auto");
+  $("theme").value = theme === "light" || theme === "dark" ? theme : "auto";
+  $("theme").addEventListener("change", (e) => applyTheme(e.target.value));
+  S.recent = (lsGet("mdgui.recentRuns", []) || []).filter(x => typeof x === "string");
+  const want = location.hash.slice(1);
+  setTab(TABS.some(t => t.id === want) ? want : "quick");
+  refreshJobs();
+}
+init();
+})();
+</script>
+</body>
+</html>

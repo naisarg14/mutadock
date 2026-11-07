@@ -24,6 +24,7 @@ MUTADOCK is a comprehensive library for protein mutation studies and multi-recep
 
 **Usability**
 - Simple CLI for each workflow step
+- `md_gui` — an offline browser GUI that drives those same CLIs and reads the results
 - Python API for scripting and integration into existing pipelines
 
 ### What's new in the 2.2 series
@@ -393,6 +394,53 @@ Reporting needs `matplotlib`, `python-pptx`, and `jinja2` (installed
 automatically with `mutadock`).
 
 
+## Graphical interface: `md_gui`
+
+Prefer clicking to typing? `md_gui` starts a small local web server and opens a
+page that fills in the same commands for you:
+
+```bash
+md_gui                                   # serves the current directory
+md_gui --workdir ~/projects/kinase       # or any other folder
+md_gui --workdir . --allow-dir /data/pdb # let it read inputs from elsewhere too
+```
+
+It prints a URL containing a one-time token:
+
+```
+    http://127.0.0.1:8765/auth?token=...
+```
+
+Open that URL (it also works from a Windows browser when the server runs under
+WSL). The page has a tab per workflow:
+
+- **Quick run / Mutation scan / Docking / Step tools / Report** — forms built
+  from each command's own `--help`, so the GUI can never drift from the CLI.
+  Every tab shows the exact command before it runs, with a Copy button, and
+  warns you when a run is expensive (a default `md_mutate` takes hours).
+- **Jobs** — live log, queue (one compute job at a time by default), and a
+  Cancel button that stops the whole process tree, Vina subprocesses included.
+- **Results** — ΔΔG and docking tables with sorting and paging, the
+  self-contained HTML report, figures, poses, and docking logs. ΔΔG stays
+  labelled in REU with its protocol and replicate count; docking shows the seed
+  and search box.
+
+Nothing is sent anywhere: the server binds to `127.0.0.1`, needs the printed
+token, and only reads or writes inside `--workdir` and any `--allow-dir` paths.
+It is a convenience layer for your own machine, not a multi-user service — do
+not expose it to a network. `md_gui` adds no dependencies beyond the standard
+library.
+
+| Flag | Meaning |
+|------|---------|
+| `-w, --workdir DIR` | Default working directory and file-browser root (default: `.`) |
+| `--allow-dir DIR` | Extra readable/writable directory; repeatable |
+| `--port N` | Port (default: 8765; falls back to a free one) |
+| `--max-jobs N` | Concurrent compute jobs (default: 1) |
+| `--state-dir DIR` | Job history and logs (default: `~/.mutadock/gui`) |
+| `--no-browser` | Do not open a browser tab |
+
+
 ## CLI Reference
 
 | Command | Description |
@@ -409,6 +457,7 @@ automatically with `mutadock`).
 | `md_generate_pdb` | Generate mutant PDB file(s) from a single mutation or a CSV list |
 | `md_report` | Build a self-contained HTML + PPTX report from a run directory |
 | `md_skills` | Install the bundled agent skills for Claude Code / Codex |
+| `md_gui` | Offline browser GUI for every command above, plus a results viewer |
 
 
 ## Python API

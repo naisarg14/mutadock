@@ -127,8 +127,8 @@ def vina_dock(
         raise DockingRunError(f"Docking failed: {e}") from e
 
 
-def main() -> None:
-    """CLI entry point for ``md_vina_dock``."""
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``md_vina_dock`` argument parser (also used by ``md_gui``)."""
     parser = argparse.ArgumentParser(
         description="Run molecular docking using AutoDock Vina Python bindings."
     )
@@ -194,6 +194,12 @@ def main() -> None:
         default=True,
         help="Overwrite existing output file (use --no-overwrite to disable)",
     )
+    return parser
+
+
+def main() -> None:
+    """CLI entry point for ``md_vina_dock``."""
+    parser = build_parser()
 
     args = parser.parse_args()
 

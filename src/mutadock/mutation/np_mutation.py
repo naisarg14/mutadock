@@ -431,16 +431,8 @@ def np_mutation() -> None:
     logger.info(f"Completed in {elapsed_time:.2f} minutes!")
 
 
-def get_inputs() -> (
-    tuple[str, int, int, int, int, int, bool, bool, Optional[str], bool, dict]
-):
-    """Parse CLI arguments for ``md_mutate``.
-
-    Returns:
-        ``(pdb_path, num_double_ddg, num_single_mut, num_double_mut,
-        num_triple_ddg, num_triple_mut, append, quiet, output_dir, no_report,
-        ddg_params)`` where ``ddg_params`` are the resolved ΔΔG protocol kwargs.
-    """
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``md_mutate`` argument parser (also used by ``md_gui``)."""
     parser = argparse.ArgumentParser(
         prog="np_mutation",
         description=None,
@@ -531,6 +523,20 @@ def get_inputs() -> (
         default=False,
     )
     add_ddg_protocol_args(parser)
+    return parser
+
+
+def get_inputs() -> (
+    tuple[str, int, int, int, int, int, bool, bool, Optional[str], bool, dict]
+):
+    """Parse CLI arguments for ``md_mutate``.
+
+    Returns:
+        ``(pdb_path, num_double_ddg, num_single_mut, num_double_mut,
+        num_triple_ddg, num_triple_mut, append, quiet, output_dir, no_report,
+        ddg_params)`` where ``ddg_params`` are the resolved ΔΔG protocol kwargs.
+    """
+    parser = build_parser()
 
     args = parser.parse_args()
 

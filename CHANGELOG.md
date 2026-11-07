@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`md_gui`** — an offline, local-only web GUI for the whole CLI surface. It
+  starts a stdlib `ThreadingHTTPServer` on `127.0.0.1`, serves one
+  self-contained page (no CDN, no network access), and runs the real console
+  script entry points as subprocesses. Tabs for Quick run, Mutation scan,
+  Docking, Step tools and Report; a Jobs tab with a live log, a one-at-a-time
+  compute queue and a Cancel button that terminates the whole process tree
+  (Vina children included); and a Results tab with sortable, paged ΔΔG and
+  docking tables, the HTML report in a sandboxed frame, figures, poses and
+  logs. Adds no dependencies.
+- Every CLI module now exposes `build_parser()`, so the GUI derives its forms —
+  flags, types, defaults, choices, mutually exclusive groups — from the real
+  argparse parser instead of a duplicate description that could drift. The
+  parsers themselves are unchanged.
+- `tests/test_gui/` — covering entry-point resolution, argv building and
+  validation, the path allow-list (including symlink escapes), the job
+  lifecycle and process-tree cancellation, the HTTP auth/CSP model, the results
+  summaries, and packaging.
+
+### Security
+- `md_gui` is a convenience layer for a single local user, not a multi-user
+  service. It binds to loopback only, exchanges a one-time URL token for an
+  `HttpOnly; SameSite=Strict` session cookie, requires a custom header on every
+  API call (so no cross-origin preflight can succeed), checks `Host` and
+  `Origin`, sends no CORS headers, and serves the page under a nonce CSP.
+  Every path is canonicalised and checked against `--workdir` / `--allow-dir`.
+  Generated reports are served into an opaque sandboxed origin so their inline
+  scripts cannot reach the API, and all other files are served as text, image
+  or download under `sandbox; default-src 'none'`.
+
+
 ## [2.3.0] - 2026-11-06
 
 ### Added

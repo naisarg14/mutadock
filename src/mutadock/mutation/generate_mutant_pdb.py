@@ -302,8 +302,8 @@ def generate_pdb(
 # ---------------------------------------------------------------------------
 
 
-def main() -> None:
-    """CLI entry point for ``md_generate_pdb``."""
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``md_generate_pdb`` argument parser (also used by ``md_gui``)."""
     parser = argparse.ArgumentParser(
         prog="md_generate_pdb",
         description=(
@@ -353,6 +353,12 @@ def main() -> None:
             "(default: one independent PDB per mutation)."
         ),
     )
+    return parser
+
+
+def main() -> None:
+    """CLI entry point for ``md_generate_pdb``."""
+    parser = build_parser()
 
     args = parser.parse_args()
 

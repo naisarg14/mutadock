@@ -61,10 +61,18 @@ so ΔΔG is computed on the apo, single-conformer protein. A Vina affinity is on
 comparable against another affinity scored in the **same box with the same
 seed**; `docking_results.csv` records both for exactly that reason.
 
+**The GUI is a thin layer, not a second implementation.** `md_gui`
+(`src/mutadock/gui/`) builds its forms from each CLI's `build_parser()` and runs
+the real console-script entry points as subprocesses. Add a flag to the argparse
+parser and the GUI picks it up; never describe a flag twice. `OVERLAYS` in
+`gui/tools.py` carries presentation only (labels, file pickers, cost warnings).
+The GUI is stdlib-only — do not import pandas, numpy or rdkit there.
+
 ## Repository conventions
 
 Source lives in `src/mutadock/{mutation,docking,report}`; tests mirror that
-layout under `tests/`. Run `pytest -m "not slow"` for the fast suite. Formatting
+layout under `tests/`. Run `pytest -m "not slow"` for the fast suite; GUI tests
+live in `tests/test_gui/` and always use a temporary `--state-dir`. Formatting
 is black + ruff + isort (line length 88) via pre-commit. The agent skills are
 canonical in `.agents/skills/`; `.claude/skills/` is a generated mirror — edit
 the former and run `python scripts/sync_agent_skills.py`.
