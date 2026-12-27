@@ -14,8 +14,16 @@ sys.path.insert(0, os.path.abspath("../src"))
 project = "MutaDock"
 copyright = "2026, Naisarg Patel"
 author = "Naisarg Patel"
-version = "2.2"
-release = "2.2.2"
+
+# Read the version from the installed package rather than restating it here,
+# which had already drifted (conf.py said 2.2.2 while the package was 2.3.0).
+try:
+    from importlib.metadata import version as _pkg_version
+
+    release = _pkg_version("mutadock")
+except Exception:  # not installed, e.g. a bare `sphinx-build` from a checkout
+    release = "0.0.0"
+version = ".".join(release.split(".")[:2])
 
 # -- General configuration ---------------------------------------------------
 
@@ -40,13 +48,24 @@ autodoc_default_options = {
 autodoc_typehints = "description"  # Render type hints in the description section
 autodoc_typehints_description_target = "documented"
 
+# PyRosetta is installed by pyrosetta_installer, not pip, so it can never be
+# present on a Read the Docs builder -- and predict_ddG does `from pyrosetta
+# import *` at module level, which takes the whole mutation package down with
+# it. The Vina bindings have Linux-x86_64-only wheels. Mock both so autodoc
+# can import the modules and read their docstrings.
+autodoc_mock_imports = [
+    "pyrosetta",
+    "vina",
+]
+
 # napoleon settings (match the Google-style used in the codebase)
 napoleon_google_docstring = True
 napoleon_numpy_docstring = False
 napoleon_include_init_with_doc = True
 napoleon_attr_annotations = True
 
-templates_path = ["_templates"]
+# templates_path intentionally omitted: there is no docs/_templates
+# directory, and naming a missing one warns on every build.
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 
 # -- Options for HTML output -------------------------------------------------

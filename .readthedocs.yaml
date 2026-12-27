@@ -5,6 +5,18 @@ build:
   tools:
     python: "3.12"
 
+# Without this block Read the Docs installs Sphinx but NOT the project, so
+# every `.. automodule::` directive fails on `import pandas` / `Bio` /
+# `openmm` and the whole API reference silently builds empty (it was
+# returning 404 in production). Installing the package also lets conf.py
+# read the version from the installed metadata rather than hard-coding it.
+python:
+  install:
+    - method: pip
+      path: .
+      extra_requirements:
+        - docs
+
 sphinx:
   configuration: docs/conf.py
 
