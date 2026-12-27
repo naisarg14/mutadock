@@ -1475,3 +1475,73 @@ class TestRunAutositeReuse(unittest.TestCase):
         with open(spec.origin) as fh:
             source = fh.read()
         self.assertIn("run_autosite(prepared_receptor, reuse=True)", source)
+
+
+class TestLogTail(unittest.TestCase):
+    """A failed Vina run must say what went wrong, not just where to look."""
+
+    def setUp(self):
+        self.tmpdir = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_returns_last_n_lines(self):
+        log = self.tmpdir / "log.txt"
+        log.write_text("\n".join(f"line{i}" for i in range(50)))
+        out = vina_helper._log_tail(str(log), lines=5)
+        self.assertIn("line49", out)
+        self.assertIn("line45", out)
+        self.assertNotIn("line44", out)
+
+    def test_short_file_returned_whole(self):
+        log = self.tmpdir / "log.txt"
+        log.write_text("only one line")
+        self.assertIn("only one line", vina_helper._log_tail(str(log)))
+
+    def test_missing_file_does_not_raise(self):
+        out = vina_helper._log_tail(str(self.tmpdir / "ghost.txt"))
+        self.assertIn("could not read", out)
+
+    def test_empty_file_is_reported_as_empty(self):
+        log = self.tmpdir / "empty.txt"
+        log.write_text("")
+        self.assertIn("empty", vina_helper._log_tail(str(log)))
+
+    def test_undecodable_bytes_do_not_raise(self):
+        log = self.tmpdir / "bin.txt"
+        log.write_bytes(b"\xff\xfe not utf-8 \x00")
+        self.assertIsInstance(vina_helper._log_tail(str(log)), str)
+
+    def test_nonzero_exit_message_carries_the_log_contents(self):
+        receptor = self.tmpdir / "rec.pdbqt"
+        ligand = self.tmpdir / "lig.pdbqt"
+        out = self.tmpdir / "out.pdbqt"
+        log = self.tmpdir / "log.txt"
+        receptor.touch()
+        ligand.touch()
+
+        def _run(cmd, **kw):
+            # Vina writes its diagnosis to the log, then exits non-zero.
+            kw["stdout"].write(
+                "Parse error on line 3 in the box configuration\n"
+                "Atom is outside the search space\n"
+            )
+            return MagicMock(returncode=1)
+
+        with patch("subprocess.run", side_effect=_run):
+            with self.assertRaises(DockingRunError) as ctx:
+                vina_helper.dock_vina(
+                    receptor=str(receptor),
+                    ligand=str(ligand),
+                    output=str(out),
+                    log_file=str(log),
+                    center=[1.0, 2.0, 3.0],
+                    box_size=[20.0, 20.0, 20.0],
+                )
+        message = str(ctx.exception)
+        self.assertIn("Atom is outside the search space", message)
+        self.assertIn("exited with code 1", message)
+        self.assertIn(str(log), message)

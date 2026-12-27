@@ -142,6 +142,26 @@ def _describe_heterogens(topology: Any) -> dict[str, int]:
     return counts
 
 
+def _log_tail(log_file: str, lines: int = 20) -> str:
+    """Return the last *lines* of a log file, for an exception message.
+
+    A batch run that fails the same way on every pair used to emit N copies
+    of "check the log" and then exit successfully with an empty report, which
+    gave the user nothing to act on. Carrying the tail into the exception
+    makes a systematically broken setup -- bad box, receptor with no atoms,
+    out of memory -- diagnosable from the console alone.
+    """
+    try:
+        with open(log_file, errors="replace") as fh:
+            tail = fh.read().splitlines()[-lines:]
+    except OSError as e:
+        return f"(could not read {log_file}: {e})"
+    if not tail:
+        return f"({log_file} is empty)"
+    body = "\n".join(f"  | {line}" for line in tail)
+    return f"Last {len(tail)} line(s) of the log:\n{body}"
+
+
 def _format_residue_counts(counts: dict[str, int], limit: int = 6) -> str:
     """Render ``{'HOH': 212, 'STI': 1}`` as ``'HOH x212, STI x1'``."""
     items = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
@@ -1216,7 +1236,12 @@ def dock_vina(
             ) from e
 
     if result.returncode != 0:
-        raise DockingRunError(f"Check the error in {log_file}")
+        raise DockingRunError(
+            f"Vina exited with code {result.returncode} for "
+            f"'{Path(receptor).name}' + '{Path(ligand).name}'.\n"
+            f"{_log_tail(log_file)}\n"
+            f"Full log: {log_file}"
+        )
 
 
 if __name__ == "__main__":
