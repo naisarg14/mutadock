@@ -769,7 +769,18 @@ def read_config(
     """Parse a Vina configuration file and return docking parameters.
 
     Expects ``key = value`` lines; lines starting with ``#`` are ignored.
-    Falls back to safe defaults for any missing keys.
+    Keys are matched case-insensitively.
+
+    ``center_x``, ``center_y`` and ``center_z`` are **required**.  They used
+    to default to ``0.0``, which turned a single typo into a silently
+    relocated search box: a config naming ``center_X`` (capital X) produced
+    a box at the origin, docking proceeded, and ``docking_results.csv``
+    recorded ``center_x = 0.0`` -- provenance that is accurate about the
+    wrong run.  Every other key still falls back to a documented default.
+
+    ``num_modes`` is accepted as an alias for ``n_poses`` so that a genuine
+    AutoDock Vina config can be reused here.  Unrecognised keys are
+    reported as warnings rather than discarded in silence.
 
     Args:
         config_file: Path to the Vina ``.conf`` / ``.txt`` config file.
@@ -781,8 +792,44 @@ def read_config(
         yields a reproducible run rather than a random one.
 
     Raises:
-        ConfigError: If the file cannot be read or parsed.
+        ConfigError: If the file cannot be read or parsed, or if any of
+            ``center_x``/``center_y``/``center_z`` is missing or non-numeric.
     """
+    known_keys = {
+        "center_x",
+        "center_y",
+        "center_z",
+        "size_x",
+        "size_y",
+        "size_z",
+        "exhaustiveness",
+        "n_poses",
+        "num_modes",
+        "n_poses_write",
+        "overwrite",
+        "seed",
+        # Accepted and ignored: real Vina options with no mutadock equivalent.
+        "receptor",
+        "ligand",
+        "out",
+        "log",
+        "cpu",
+        "energy_range",
+        "verbosity",
+        "scoring",
+    }
+    # Vina options mutadock reads under a different name, or not at all.
+    ignored_vina_keys = {
+        "receptor",
+        "ligand",
+        "out",
+        "log",
+        "cpu",
+        "energy_range",
+        "verbosity",
+        "scoring",
+    }
+
     try:
         config = {}
         with open(config_file) as file:
@@ -790,36 +837,101 @@ def read_config(
                 line = line.strip()
                 if line and not line.startswith("#") and "=" in line:
                     key, value = line.split("=", 1)
-                    config[key.strip()] = value.strip()
-
-        center = [
-            float(config.get("center_x", "0.0")),
-            float(config.get("center_y", "0.0")),
-            float(config.get("center_z", "0.0")),
-        ]
-        box_size = [
-            float(config.get("size_x", "30.0")),
-            float(config.get("size_y", "30.0")),
-            float(config.get("size_z", "30.0")),
-        ]
-        exhaustiveness = int(config.get("exhaustiveness", "32"))
-        n_poses = int(config.get("n_poses", "20"))
-        n_poses_write = int(config.get("n_poses_write", "5"))
-        overwrite = config.get("overwrite", "True").lower() in ("true", "1", "yes")
-        seed = int(config.get("seed", str(DEFAULT_VINA_SEED)))
-
-        return (
-            center,
-            box_size,
-            exhaustiveness,
-            n_poses,
-            n_poses_write,
-            overwrite,
-            seed,
-        )
-
+                    config[key.strip().lower()] = value.strip()
     except Exception as e:
         raise ConfigError(f"Failed to read config file '{config_file}': {e}") from e
+
+    unknown = sorted(set(config) - known_keys)
+    if unknown:
+        logger.warning(
+            "%s: ignoring unrecognised key(s) %s. Check for a typo — a "
+            "misspelled key is not applied.",
+            config_file,
+            ", ".join(unknown),
+        )
+    present_ignored = sorted(set(config) & ignored_vina_keys)
+    if present_ignored:
+        logger.info(
+            "%s: %s are AutoDock Vina options that mutadock sets itself; ignoring.",
+            config_file,
+            ", ".join(present_ignored),
+        )
+
+    missing = [k for k in ("center_x", "center_y", "center_z") if k not in config]
+    if missing:
+        raise ConfigError(
+            f"Config file '{config_file}' is missing required key(s): "
+            f"{', '.join(missing)}. The search box centre must be stated "
+            f"explicitly — it previously defaulted to 0.0, which silently "
+            f"docked into the wrong place. Add e.g. 'center_x = -21.95'."
+        )
+
+    def _as_float(key: str, default: Optional[str] = None) -> float:
+        raw = config.get(key, default)
+        try:
+            return float(raw)  # type: ignore[arg-type]
+        except (TypeError, ValueError) as e:
+            raise ConfigError(
+                f"Config file '{config_file}': key '{key}' has value "
+                f"{raw!r}, which is not a number."
+            ) from e
+
+    def _as_int(key: str, default: str) -> int:
+        raw = config.get(key, default)
+        try:
+            return int(raw)
+        except (TypeError, ValueError) as e:
+            raise ConfigError(
+                f"Config file '{config_file}': key '{key}' has value "
+                f"{raw!r}, which is not an integer."
+            ) from e
+
+    try:
+        center = [_as_float("center_x"), _as_float("center_y"), _as_float("center_z")]
+        box_size = [
+            _as_float("size_x", "30.0"),
+            _as_float("size_y", "30.0"),
+            _as_float("size_z", "30.0"),
+        ]
+        exhaustiveness = _as_int("exhaustiveness", "32")
+        # num_modes is Vina's own name for the same quantity.
+        if "n_poses" in config:
+            n_poses = _as_int("n_poses", "20")
+        elif "num_modes" in config:
+            n_poses = _as_int("num_modes", "20")
+            logger.info(
+                "%s: reading Vina's 'num_modes = %d' as n_poses.",
+                config_file,
+                n_poses,
+            )
+        else:
+            n_poses = 20
+        n_poses_write = _as_int("n_poses_write", "5")
+        overwrite = config.get("overwrite", "True").lower() in ("true", "1", "yes")
+        seed = _as_int("seed", str(DEFAULT_VINA_SEED))
+    except ConfigError:
+        raise
+    except Exception as e:
+        raise ConfigError(f"Failed to read config file '{config_file}': {e}") from e
+
+    if n_poses_write > n_poses:
+        logger.warning(
+            "%s: n_poses_write (%d) exceeds n_poses (%d); only %d pose(s) exist.",
+            config_file,
+            n_poses_write,
+            n_poses,
+            n_poses,
+        )
+
+    return (
+        center,
+        box_size,
+        exhaustiveness,
+        n_poses,
+        n_poses_write,
+        overwrite,
+        seed,
+    )
 
 
 def run_autosite(receptor_pdbqt: str) -> str:

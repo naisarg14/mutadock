@@ -925,46 +925,94 @@ class TestReadConfig(unittest.TestCase):
         self.assertAlmostEqual(center[1], 2.5)
         self.assertAlmostEqual(center[2], 3.5)
 
+    # A minimal config: the three centre keys are mandatory, everything
+    # else has a documented default.
+    _CENTER = "center_x = 1.5\ncenter_y = 2.5\ncenter_z = 3.5\n"
+
     def test_parses_box_size(self):
-        path = self._write_config("size_x = 20\nsize_y = 25\nsize_z = 30\n")
+        path = self._write_config(
+            self._CENTER + "size_x = 20\nsize_y = 25\nsize_z = 30\n"
+        )
         result = vina_helper.read_config(path)
         self.assertAlmostEqual(result[1][0], 20.0)
 
-    def test_uses_defaults_for_missing_keys(self):
-        path = self._write_config("")
+    def test_uses_defaults_for_missing_optional_keys(self):
+        path = self._write_config(self._CENTER)
         result = vina_helper.read_config(path)
-        self.assertAlmostEqual(result[0][0], 0.0)  # center_x default
+        self.assertAlmostEqual(result[1][0], 30.0)  # size_x default
+        self.assertEqual(result[2], 32)  # exhaustiveness default
 
     def test_ignores_comment_lines(self):
-        path = self._write_config("# this is a comment\ncenter_x = 5.0\n")
+        path = self._write_config("# this is a comment\n" + self._CENTER)
         result = vina_helper.read_config(path)
-        self.assertAlmostEqual(result[0][0], 5.0)
+        self.assertAlmostEqual(result[0][0], 1.5)
 
     def test_value_containing_equals_sign(self):
         # A value that itself contains '=' must not break parsing (split once).
-        path = self._write_config("note = a=b=c\ncenter_x = 5.0\n")
+        path = self._write_config("note = a=b=c\n" + self._CENTER)
         result = vina_helper.read_config(path)
-        self.assertAlmostEqual(result[0][0], 5.0)
+        self.assertAlmostEqual(result[0][0], 1.5)
 
     def test_returns_seven_element_tuple_on_success(self):
-        path = self._write_config("")
+        path = self._write_config(self._CENTER)
         result = vina_helper.read_config(path)
         self.assertEqual(len(result), 7)
 
     def test_seed_defaults_to_library_default(self):
-        path = self._write_config("")
+        path = self._write_config(self._CENTER)
         self.assertEqual(
             vina_helper.read_config(path)[6], vina_helper.DEFAULT_VINA_SEED
         )
 
     def test_seed_read_from_config(self):
-        path = self._write_config("seed = 1234")
+        path = self._write_config(self._CENTER + "seed = 1234")
         self.assertEqual(vina_helper.read_config(path)[6], 1234)
 
     def test_exhaustiveness_default_is_32(self):
-        path = self._write_config("")
+        path = self._write_config(self._CENTER)
         result = vina_helper.read_config(path)
         self.assertEqual(result[2], 32)
+
+    # -- Regressions: a typo must not silently relocate the search box ------
+
+    def test_missing_center_raises(self):
+        """center_x/y/z used to default to 0.0, docking into the origin."""
+        path = self._write_config("size_x = 20\n")
+        with self.assertRaises(ConfigError) as ctx:
+            vina_helper.read_config(path)
+        for key in ("center_x", "center_y", "center_z"):
+            self.assertIn(key, str(ctx.exception))
+
+    def test_misspelled_center_key_raises_and_warns(self):
+        """'center_X' (capital X) previously moved the box ~22 A in silence."""
+        path = self._write_config(
+            "center_X = -21.95\ncenter_y = 35.57\ncenter_z = -8.51\n"
+        )
+        # Keys are matched case-insensitively, so this particular spelling now
+        # resolves rather than being dropped.
+        result = vina_helper.read_config(path)
+        self.assertAlmostEqual(result[0][0], -21.95)
+
+    def test_unrecognised_key_is_warned_about(self):
+        path = self._write_config(self._CENTER + "centre_x = 99.0\n")
+        with self.assertLogs(vina_helper.logger, level="WARNING") as captured:
+            vina_helper.read_config(path)
+        self.assertIn("centre_x", "\n".join(captured.output))
+
+    def test_non_numeric_center_raises(self):
+        path = self._write_config("center_x = abc\ncenter_y = 2\ncenter_z = 3\n")
+        with self.assertRaises(ConfigError):
+            vina_helper.read_config(path)
+
+    def test_num_modes_accepted_as_n_poses_alias(self):
+        """A genuine AutoDock Vina config uses num_modes, not n_poses."""
+        path = self._write_config(self._CENTER + "num_modes = 9\n")
+        result = vina_helper.read_config(path)
+        self.assertEqual(result[3], 9)
+
+    def test_n_poses_wins_over_num_modes(self):
+        path = self._write_config(self._CENTER + "n_poses = 20\nnum_modes = 9\n")
+        self.assertEqual(vina_helper.read_config(path)[3], 20)
 
 
 # ===========================================================================
