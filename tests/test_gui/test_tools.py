@@ -222,5 +222,50 @@ def test_unavailable_tool_is_reported(tmp_path):
 
     reg = ToolRegistry(PathPolicy(tmp_path), tools=("md_report",), parser_loader=loader)
     spec = reg.specs["md_report"]
-    assert spec["available"] is False and "SystemExit" in spec["error"]
+    assert spec["available"] is False
+    assert "exit status 2" in spec["error"]
     assert not reg.prepare("md_report", {}).ok
+
+
+def test_unavailable_tool_quotes_the_reason_the_module_logged(tmp_path):
+    """SystemExit(2) stringifies to "2", which told the user nothing.
+
+    The CLI modules log the real explanation and the pip command right before
+    exiting, so the GUI shows that instead of the bare exit code.
+    """
+    import logging
+
+    def loader(tool):
+        logging.getLogger("mutadock.mutation.predict_ddG").error(
+            "Error with importing pyrosetta module for mutation using mutadock.\n"
+            "Easiest way to fix this is to install pyrosetta:\n\n"
+            "python -m pip install pyrosetta_installer\n"
+            "Alternative is to install from PyRosetta's official website."
+        )
+        raise SystemExit(2)
+
+    reg = ToolRegistry(PathPolicy(tmp_path), tools=("md_report",), parser_loader=loader)
+    error = reg.specs["md_report"]["error"]
+    assert "pyrosetta" in error
+    assert "pip install pyrosetta_installer" in error
+    assert "SystemExit" not in error
+
+
+def test_a_real_exception_still_names_itself(tmp_path):
+    def loader(tool):
+        raise RuntimeError("parser blew up")
+
+    reg = ToolRegistry(PathPolicy(tmp_path), tools=("md_report",), parser_loader=loader)
+    assert reg.specs["md_report"]["error"] == "RuntimeError: parser blew up"
+
+
+def test_capturing_errors_does_not_leave_a_handler_behind(tmp_path):
+    import logging
+
+    before = list(logging.getLogger().handlers)
+
+    def loader(tool):
+        raise SystemExit(2)
+
+    ToolRegistry(PathPolicy(tmp_path), tools=("md_report",), parser_loader=loader)
+    assert list(logging.getLogger().handlers) == before

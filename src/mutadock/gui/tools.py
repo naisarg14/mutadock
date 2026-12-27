@@ -32,6 +32,8 @@ returns the command to execute and the command to display.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import logging
 import math
 import os
 import shlex
@@ -356,6 +358,48 @@ class Prepared:
         }
 
 
+@contextlib.contextmanager
+def _captured_import_errors():
+    """Collect ERROR records logged while a CLI module is imported.
+
+    Several CLI modules log a full explanation ("install pyrosetta with ...")
+    and then call ``sys.exit(2)`` at import time. ``SystemExit(2)`` stringifies
+    to "2", so without this the GUI could only report the exit code while the
+    one useful sentence went to the server's console.
+    """
+    records: list[str] = []
+
+    class _Collect(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            if record.levelno >= logging.ERROR:
+                records.append(record.getMessage())
+
+    handler = _Collect()
+    root = logging.getLogger()
+    root.addHandler(handler)
+    try:
+        yield records
+    finally:
+        root.removeHandler(handler)
+
+
+def _explain_load_failure(exc: BaseException, captured: list[str]) -> str:
+    """Turn an import failure into something a user can act on."""
+    if captured:
+        # First line names the problem; the rest is the install recipe.
+        lines = [ln for ln in captured[0].splitlines() if ln.strip()]
+        if lines:
+            head = lines[0].rstrip(".")
+            hint = next((ln.strip() for ln in lines[1:] if "pip install" in ln), "")
+            return f"{head}. {hint}".strip() if hint else head
+    if isinstance(exc, SystemExit):
+        return (
+            "the command exited while being imported "
+            f"(exit status {exc.code}), usually a missing optional dependency"
+        )
+    return f"{type(exc).__name__}: {exc}"
+
+
 class ToolRegistry:
     """Introspects every GUI tool once and prepares validated commands."""
 
@@ -390,12 +434,13 @@ class ToolRegistry:
             "fields": [],
             "groups": [],
         }
-        try:
-            parser = self._loader(tool)
-        except BaseException as e:  # noqa: BLE001 - import-time sys.exit included
-            spec["available"] = False
-            spec["error"] = f"{type(e).__name__}: {e}"
-            return spec
+        with _captured_import_errors() as captured:
+            try:
+                parser = self._loader(tool)
+            except BaseException as e:  # noqa: BLE001 - sys.exit at import
+                spec["available"] = False
+                spec["error"] = _explain_load_failure(e, captured)
+                return spec
         parser.error = _raise_error  # type: ignore[method-assign]
         parser.exit = _raise_exit  # type: ignore[method-assign]
         self._parsers[tool] = parser
