@@ -46,6 +46,7 @@ from mutadock.docking.exceptions import (
     ReceptorPreparationError,
 )
 from mutadock.docking.vina_helper import (
+    DEFAULT_RECEPTOR_PH,
     DEFAULT_VINA_SEED,
     add_score_to_csv,
     calculate_geometric_center,
@@ -203,6 +204,8 @@ def _dock(
     exhaustiveness: int,
     quiet: bool,
     seed: int = DEFAULT_VINA_SEED,
+    ph: float = DEFAULT_RECEPTOR_PH,
+    keep_heterogens: bool = False,
 ) -> tuple[float, str]:
     """Dock *ligand_file* into *mutant_pdb*; return (affinity, pose_sdf_path).
 
@@ -213,7 +216,12 @@ def _dock(
     prepared_receptor = str(mutant_path.with_suffix(".pdbqt"))
     if not quiet:
         logger.info("Preparing receptor %s ...", mutant_path.name)
-    prepare_receptor(input_pdb=mutant_pdb, output_pdbqt=prepared_receptor)
+    prepare_receptor(
+        input_pdb=mutant_pdb,
+        output_pdbqt=prepared_receptor,
+        ph=ph,
+        keep_heterogens=keep_heterogens,
+    )
 
     n_poses, n_poses_write, overwrite = 20, 5, True
     if config is not None:
@@ -298,6 +306,8 @@ def run_quick(
     backbone_minimization: bool = False,
     cartesian: bool = False,
     reu_to_kcal: Optional[float] = None,
+    ph: float = DEFAULT_RECEPTOR_PH,
+    keep_heterogens: bool = False,
 ) -> dict:
     """Run the full fetch → mutate → ΔΔG → fetch-ligand → dock → report pipeline.
 
@@ -362,7 +372,15 @@ def run_quick(
     pose_sdf: Optional[str] = None
     try:
         affinity, pose_sdf = _dock(
-            mutant_pdb, lig, out_dir, config, exhaustiveness, quiet, seed
+            mutant_pdb,
+            lig,
+            out_dir,
+            config,
+            exhaustiveness,
+            quiet,
+            seed,
+            ph=ph,
+            keep_heterogens=keep_heterogens,
         )
         if not quiet:
             logger.info("Docking affinity = %.3f kcal/mol", affinity)
@@ -467,6 +485,23 @@ def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         f"independent replicate; 0 means 'random seed', not reproducible.",
     )
     parser.add_argument(
+        "--ph",
+        type=float,
+        default=DEFAULT_RECEPTOR_PH,
+        metavar="PH",
+        help=f"pH used to assign receptor protonation states during "
+        f"preparation (default: {DEFAULT_RECEPTOR_PH}). Outcome-relevant for "
+        f"ionisable pocket residues, histidine above all.",
+    )
+    parser.add_argument(
+        "--keep-heterogens",
+        dest="keep_heterogens",
+        action="store_true",
+        help="Keep waters, ions, cofactors and any co-crystallised ligand in "
+        "the receptor. They are removed by default; keeping a bound ligand "
+        "leaves it blocking the pocket being docked into.",
+    )
+    parser.add_argument(
         "--no-report", dest="no_report", action="store_true", help="Skip report."
     )
     parser.add_argument(
@@ -499,6 +534,8 @@ def md_quick(argv: Optional[list[str]] = None) -> None:
         seed=args.seed,
         make_report=not args.no_report,
         quiet=args.quiet,
+        ph=args.ph,
+        keep_heterogens=args.keep_heterogens,
         **resolve_ddg_params(args),
     )
 

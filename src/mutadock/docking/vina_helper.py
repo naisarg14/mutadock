@@ -103,6 +103,53 @@ VINA_TIMEOUT = _timeout_from_env("MUTADOCK_VINA_TIMEOUT", 3600.0)
 # across several seeds before quoting a Delta-binding as a result.
 DEFAULT_VINA_SEED = 19
 
+# pH used when PDBFixer assigns protonation states during receptor
+# preparation. Override with ``--ph`` on md_dock / md_quick. This is not a
+# cosmetic default: it decides the protonation of ionisable pocket residues,
+# and histidine in particular flips tautomer/charge across the physiological
+# range, which changes the hydrogen-bond geometry Vina scores.
+DEFAULT_RECEPTOR_PH = 7.0
+
+# Residue names that are HETATM records but are not "heterogens" to be
+# stripped -- standard water is handled separately by PDBFixer's keepWater.
+_WATER_RESIDUES = frozenset({"HOH", "WAT", "H2O", "DOD", "TIP", "TIP3", "SOL"})
+
+
+def _describe_heterogens(topology: Any) -> dict[str, int]:
+    """Count non-standard (heterogen) residues in an OpenMM topology by name.
+
+    PDBFixer exposes the standard-residue list it uses for exactly this
+    decision; fall back to a conservative built-in set if that moves.
+    """
+    try:
+        from pdbfixer.pdbfixer import proteinResidues, rnaResidues, dnaResidues
+
+        standard = set(proteinResidues) | set(rnaResidues) | set(dnaResidues)
+    except Exception:  # pragma: no cover - depends on pdbfixer internals
+        standard = set()
+
+    counts: dict[str, int] = {}
+    for residue in topology.residues():
+        name = residue.name.strip().upper()
+        if standard and name in standard:
+            continue
+        if not standard and len(name) == 3 and name.isalpha():
+            # Without the reference list, only count what is clearly solvent
+            # or an ion rather than guessing at amino acids.
+            if name not in _WATER_RESIDUES:
+                continue
+        counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
+def _format_residue_counts(counts: dict[str, int], limit: int = 6) -> str:
+    """Render ``{'HOH': 212, 'STI': 1}`` as ``'HOH x212, STI x1'``."""
+    items = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    shown = ", ".join(f"{name} x{count}" for name, count in items[:limit])
+    if len(items) > limit:
+        shown += f", and {len(items) - limit} more"
+    return shown
+
 
 def backup(file_path: str) -> bool:
     """Move *file_path* into a timestamped backup in a ``backups/`` sub-folder.
@@ -551,19 +598,38 @@ def prepare_ligand(in_file: str, out_file: Optional[str] = None) -> str:
 def prepare_receptor(
     input_pdb: str,
     output_pdbqt: Optional[str] = None,
+    ph: float = DEFAULT_RECEPTOR_PH,
+    keep_heterogens: bool = False,
 ) -> None:
     """Prepare a receptor PDB file for docking using PDBFixer and meeko.
 
-    Fixes missing residues/atoms and adds hydrogens with PDBFixer, then converts
-    the result to a rigid-receptor PDBQT with meeko's ``mk_prepare_receptor.py``
-    command-line tool (which, unlike meeko's ligand ``MoleculePreparation`` API,
-    correctly handles multi-chain / multi-fragment receptors).  A temporary
-    ``_fixed.pdb`` file is created and removed regardless of success or failure.
+    Removes heterogens, fixes missing residues/atoms and adds hydrogens with
+    PDBFixer, then converts the result to a rigid-receptor PDBQT with meeko's
+    ``mk_prepare_receptor.py`` command-line tool (which, unlike meeko's ligand
+    ``MoleculePreparation`` API, correctly handles multi-chain /
+    multi-fragment receptors).  A temporary ``_fixed.pdb`` file is created and
+    removed regardless of success or failure.
+
+    **Heterogens are removed by default.** Earlier versions kept them, so
+    crystallographic waters, buffer components (glycerol, PEG, sulfate) and —
+    most consequentially — any co-crystallised ligand were carried into the
+    receptor PDBQT, leaving the pocket partly occupied by the very molecule
+    being docked into it.  Pass ``keep_heterogens=True`` to restore the old
+    behaviour; the count of removed residues is logged either way.
+
+    Note that this removes **all** HETATM residues, modified residues such as
+    MSE (selenomethionine) included.  Substituting those for their standard
+    equivalents instead is not yet implemented.
 
     Args:
         input_pdb: Path to the input PDB file.
         output_pdbqt: Destination PDBQT path.  Defaults to *input_pdb* with
             the extension replaced by ``.pdbqt``.
+        ph: pH used to choose protonation states when adding hydrogens.
+            Outcome-relevant for ionisable pocket residues, histidine above
+            all.
+        keep_heterogens: Keep waters, cofactors, ions and any co-crystallised
+            ligand in the receptor.
 
     Raises:
         ReceptorPreparationError: If any preparation step fails or the meeko
@@ -593,10 +659,40 @@ def prepare_receptor(
 
     try:
         fixer = PDBFixer(filename=input_pdb)
+
+        if keep_heterogens:
+            kept = _describe_heterogens(fixer.topology)
+            if kept:
+                logger.warning(
+                    "%s: keeping %d heterogen residue(s) in the receptor (%s). "
+                    "A co-crystallised ligand left in the pocket will block the "
+                    "site being docked into.",
+                    input_pdb,
+                    sum(kept.values()),
+                    _format_residue_counts(kept),
+                )
+        else:
+            before = _describe_heterogens(fixer.topology)
+            fixer.removeHeterogens(keepWater=False)
+            after = _describe_heterogens(fixer.topology)
+            removed = {
+                name: count - after.get(name, 0)
+                for name, count in before.items()
+                if count - after.get(name, 0) > 0
+            }
+            if removed:
+                logger.info(
+                    "%s: removed %d heterogen residue(s) from the receptor (%s). "
+                    "Pass --keep-heterogens to retain them.",
+                    input_pdb,
+                    sum(removed.values()),
+                    _format_residue_counts(removed),
+                )
+
         fixer.findMissingResidues()
         fixer.findMissingAtoms()
         fixer.addMissingAtoms()
-        fixer.addMissingHydrogens(7.0)
+        fixer.addMissingHydrogens(ph)
 
         with open(tmp_pdb, "w") as f:
             PDBFile.writeFile(fixer.topology, fixer.positions, f)

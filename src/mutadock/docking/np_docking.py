@@ -39,6 +39,7 @@ try:
         ReceptorPreparationError,
     )
     from .vina_helper import (
+        DEFAULT_RECEPTOR_PH,
         DEFAULT_VINA_SEED,
         add_score_to_csv,
         backup,
@@ -60,6 +61,7 @@ except ImportError:
         ReceptorPreparationError,
     )
     from vina_helper import (  # type: ignore[no-redef]
+        DEFAULT_RECEPTOR_PH,
         DEFAULT_VINA_SEED,
         add_score_to_csv,
         backup,
@@ -117,6 +119,8 @@ def np_docking() -> None:
         output_dir_arg,
         no_report,
         seed_arg,
+        ph,
+        keep_heterogens,
     ) = prepare_inputs()
 
     center: Optional[list[float]] = None
@@ -283,6 +287,8 @@ def np_docking() -> None:
                         prepare_receptor(
                             input_pdb=receptor,
                             output_pdbqt=prepared_receptor,
+                            ph=ph,
+                            keep_heterogens=keep_heterogens,
                         )
                 except ReceptorPreparationError as e:
                     logger.error(
@@ -537,6 +543,23 @@ def prepare_inputs() -> tuple[
         f"0 means 'random seed', which is not reproducible.",
     )
     parser.add_argument(
+        "--ph",
+        type=float,
+        default=DEFAULT_RECEPTOR_PH,
+        metavar="PH",
+        help=f"pH used to assign receptor protonation states during "
+        f"preparation (default: {DEFAULT_RECEPTOR_PH}). Outcome-relevant for "
+        f"ionisable pocket residues, histidine above all.",
+    )
+    parser.add_argument(
+        "--keep-heterogens",
+        dest="keep_heterogens",
+        action="store_true",
+        help="Keep waters, ions, cofactors and any co-crystallised ligand in "
+        "the receptor. They are removed by default; keeping a bound ligand "
+        "leaves it blocking the pocket being docked into.",
+    )
+    parser.add_argument(
         "--no-report",
         dest="no_report",
         action="store_true",
@@ -601,6 +624,8 @@ def prepare_inputs() -> tuple[
         output_dir,
         args.no_report,
         args.seed,
+        args.ph,
+        args.keep_heterogens,
     )
 
 

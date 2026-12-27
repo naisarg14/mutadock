@@ -673,18 +673,6 @@ class TestPrepareReceptor(unittest.TestCase):
             with self.assertRaises(ReceptorPreparationError):
                 vina_helper.prepare_receptor(self.pdb, self.out)
 
-    def test_pdbfixer_failure_raises(self):
-        from mutadock.docking.exceptions import ReceptorPreparationError
-
-        modules, pdbfixer_stub = self._module_stubs()
-        pdbfixer_stub.PDBFixer.side_effect = RuntimeError("bad pdb")
-        with (
-            patch.dict(sys.modules, modules),
-            patch(self._WHICH, return_value="/fake/mk_prepare_receptor.py"),
-        ):
-            with self.assertRaises(ReceptorPreparationError):
-                vina_helper.prepare_receptor(self.pdb, self.out)
-
     def test_default_output_uses_pdbqt_extension(self):
         modules, _ = self._module_stubs()
         default_out = str(Path(self.pdb).with_suffix(".pdbqt"))
@@ -737,6 +725,74 @@ class TestPrepareReceptor(unittest.TestCase):
                 with self.assertRaises(ReceptorPreparationError):
                     vina_helper.prepare_receptor(self.pdb, self.out)
         self.assertTrue(any("_fixed.pdb" in p for p in recorded))
+
+    def test_pdbfixer_failure_raises(self):
+        from mutadock.docking.exceptions import ReceptorPreparationError
+
+        modules, pdbfixer_stub = self._module_stubs()
+        pdbfixer_stub.PDBFixer.side_effect = RuntimeError("bad pdb")
+        with (
+            patch.dict(sys.modules, modules),
+            patch(self._WHICH, return_value="/fake/mk_prepare_receptor.py"),
+        ):
+            with self.assertRaises(ReceptorPreparationError):
+                vina_helper.prepare_receptor(self.pdb, self.out)
+
+    # -- Heterogens and pH --------------------------------------------------
+
+    def _fixer_from(self, modules, pdbfixer_stub):
+        """The MagicMock PDBFixer instance prepare_receptor will build."""
+        return pdbfixer_stub.PDBFixer.return_value
+
+    def test_heterogens_removed_by_default(self):
+        """A co-crystallised ligand left in the pocket blocks the docking site."""
+        modules, stub = self._module_stubs()
+        with (
+            patch.dict(sys.modules, modules),
+            patch(self._WHICH, return_value="/fake/mk_prepare_receptor.py"),
+            patch(self._RUN, side_effect=self._run_writes(self.out)),
+        ):
+            vina_helper.prepare_receptor(self.pdb, self.out)
+        fixer = self._fixer_from(modules, stub)
+        fixer.removeHeterogens.assert_called_once_with(keepWater=False)
+
+    def test_keep_heterogens_skips_removal_and_warns(self):
+        modules, stub = self._module_stubs()
+        with (
+            patch.dict(sys.modules, modules),
+            patch(self._WHICH, return_value="/fake/mk_prepare_receptor.py"),
+            patch(self._RUN, side_effect=self._run_writes(self.out)),
+            patch.object(vina_helper, "_describe_heterogens", return_value={"STI": 1}),
+        ):
+            with self.assertLogs(vina_helper.logger, level="WARNING") as captured:
+                vina_helper.prepare_receptor(self.pdb, self.out, keep_heterogens=True)
+        fixer = self._fixer_from(modules, stub)
+        fixer.removeHeterogens.assert_not_called()
+        self.assertIn("STI", "\n".join(captured.output))
+
+    def test_ph_is_passed_to_add_missing_hydrogens(self):
+        modules, stub = self._module_stubs()
+        with (
+            patch.dict(sys.modules, modules),
+            patch(self._WHICH, return_value="/fake/mk_prepare_receptor.py"),
+            patch(self._RUN, side_effect=self._run_writes(self.out)),
+        ):
+            vina_helper.prepare_receptor(self.pdb, self.out, ph=6.5)
+        fixer = self._fixer_from(modules, stub)
+        fixer.addMissingHydrogens.assert_called_once_with(6.5)
+
+    def test_default_ph_is_the_documented_constant(self):
+        modules, stub = self._module_stubs()
+        with (
+            patch.dict(sys.modules, modules),
+            patch(self._WHICH, return_value="/fake/mk_prepare_receptor.py"),
+            patch(self._RUN, side_effect=self._run_writes(self.out)),
+        ):
+            vina_helper.prepare_receptor(self.pdb, self.out)
+        fixer = self._fixer_from(modules, stub)
+        fixer.addMissingHydrogens.assert_called_once_with(
+            vina_helper.DEFAULT_RECEPTOR_PH
+        )
 
 
 # ===========================================================================
@@ -1330,3 +1386,18 @@ class TestSubprocessTimeouts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFormatResidueCounts(unittest.TestCase):
+
+    def test_orders_by_descending_count(self):
+        out = vina_helper._format_residue_counts({"STI": 1, "HOH": 212})
+        self.assertEqual(out, "HOH x212, STI x1")
+
+    def test_truncates_long_lists(self):
+        counts = {f"L{i:02d}": 1 for i in range(10)}
+        out = vina_helper._format_residue_counts(counts, limit=3)
+        self.assertIn("and 7 more", out)
+
+    def test_empty_is_empty_string(self):
+        self.assertEqual(vina_helper._format_residue_counts({}), "")
