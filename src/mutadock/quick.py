@@ -237,7 +237,11 @@ def _dock(
     else:
         if not quiet:
             logger.info("Running AutoSite to locate the binding pocket ...")
-        cluster_pdb = run_autosite(prepared_receptor)
+        # md_quick's output directory is deterministic (mdquick_<ID>), so
+        # re-running the same command must not die on a leftover directory
+        # from the previous attempt -- especially not after the ddG step has
+        # already been recomputed.
+        cluster_pdb = run_autosite(prepared_receptor, reuse=True)
         center = list(calculate_geometric_center(cluster_pdb))
         dim = calculate_radius(cluster_pdb) * 2 + DEFAULT_BOX_MARGIN
         box_size = [dim, dim, dim]

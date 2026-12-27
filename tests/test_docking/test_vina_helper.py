@@ -1401,3 +1401,77 @@ class TestFormatResidueCounts(unittest.TestCase):
 
     def test_empty_is_empty_string(self):
         self.assertEqual(vina_helper._format_residue_counts({}), "")
+
+
+class TestRunAutositeReuse(unittest.TestCase):
+    """run_autosite must not be a one-shot on a deterministic output path."""
+
+    def setUp(self):
+        self.tmpdir = Path(tempfile.mkdtemp())
+        self.rec = self.tmpdir / "r.pdbqt"
+        self.rec.write_text("x")
+        self.out_dir = self.tmpdir / "r_autosite_out"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _fake_autosite(self, **_kw):
+        """Stand-in for the autosite binary: writes the expected cluster PDB."""
+
+        def _run(cmd, **kw):
+            cwd = Path(kw.get("cwd", self.tmpdir))
+            target = cwd / self.out_dir.name
+            target.mkdir(exist_ok=True)
+            (target / f"{self.rec.stem}_cl_001.pdb").write_text("ATOM\n")
+            return MagicMock(returncode=0, stdout="analysing 1 clusters", stderr="")
+
+        return _run
+
+    def test_existing_directory_raises_without_reuse(self):
+        self.out_dir.mkdir()
+        with patch(
+            "mutadock.docking.vina_helper.shutil.which", return_value="/x/autosite"
+        ):
+            with self.assertRaises(FileExistsError):
+                vina_helper.run_autosite(str(self.rec))
+
+    def test_existing_directory_is_rebuilt_with_reuse(self):
+        self.out_dir.mkdir()
+        stale = self.out_dir / "stale_map.fld"
+        stale.write_text("old")
+        with (
+            patch(
+                "mutadock.docking.vina_helper.shutil.which",
+                return_value="/x/autosite",
+            ),
+            patch("subprocess.run", side_effect=self._fake_autosite()),
+        ):
+            vina_helper.run_autosite(str(self.rec), reuse=True)
+        self.assertFalse(stale.exists(), "stale AutoSite maps were left in place")
+
+    def test_reuse_is_harmless_when_nothing_exists(self):
+        with (
+            patch(
+                "mutadock.docking.vina_helper.shutil.which",
+                return_value="/x/autosite",
+            ),
+            patch("subprocess.run", side_effect=self._fake_autosite()),
+        ):
+            out = vina_helper.run_autosite(str(self.rec), reuse=True)
+        self.assertTrue(Path(out).is_file())
+
+    def test_md_quick_asks_for_reuse(self):
+        """md_quick's output dir is deterministic, so a re-run must work.
+
+        Read the source rather than importing: mutadock.quick calls
+        sys.exit() at import time when PyRosetta is absent.
+        """
+        import importlib.util
+
+        spec = importlib.util.find_spec("mutadock.quick")
+        assert spec is not None and spec.origin is not None
+        with open(spec.origin) as fh:
+            source = fh.read()
+        self.assertIn("run_autosite(prepared_receptor, reuse=True)", source)

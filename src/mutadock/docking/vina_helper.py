@@ -1030,7 +1030,7 @@ def read_config(
     )
 
 
-def run_autosite(receptor_pdbqt: str) -> str:
+def run_autosite(receptor_pdbqt: str, reuse: bool = False) -> str:
     """Run the AutoSite binary on a prepared receptor PDBQT file.
 
     Creates an output directory named ``{stem}_autosite_out`` next to the
@@ -1038,11 +1038,13 @@ def run_autosite(receptor_pdbqt: str) -> str:
 
     The directory is created here because AutoSite requires it to ALREADY EXIST
     and asserts otherwise (``MakeGrids.setWorkingFolder``: "The directory
-    specified doesn't exist or is not accessible"). It is created with
-    ``exist_ok=False``, so a pre-existing directory raises ``FileExistsError``
-    rather than being silently reused with stale maps in it — callers must remove
-    it first (see ``_prepare_autosite`` in benchmark2/benchmark_platinum.py and
-    the AutoSite branch of np_docking).
+    specified doesn't exist or is not accessible").
+
+    A pre-existing directory is never silently reused with stale maps in it.
+    By default this raises ``FileExistsError`` and the caller decides; pass
+    ``reuse=True`` to have the stale directory removed and rebuilt, which is
+    what a caller with a deterministic output path wants (see the AutoSite
+    branch of np_docking, which does the same removal by hand).
 
     NOTE ON FAILURE MODES: AutoSite can exit 0 having found NOTHING. On a
     receptor with no detectable pocket it prints "analysing 0 clusters" and
@@ -1053,12 +1055,15 @@ def run_autosite(receptor_pdbqt: str) -> str:
 
     Args:
         receptor_pdbqt: Path to the prepared receptor PDBQT file.
+        reuse: Remove and rebuild ``{stem}_autosite_out`` when it already
+            exists, instead of raising.
 
     Returns:
         Path to the AutoSite cluster PDB file (``{stem}_cl_001.pdb``).
 
     Raises:
-        FileExistsError: If ``{stem}_autosite_out`` already exists.
+        FileExistsError: If ``{stem}_autosite_out`` already exists and
+            *reuse* is ``False``.
         DockingRunError: If the autosite binary is not found, the subprocess
             fails or times out, or the expected cluster PDB is absent after the
             run (including the "0 clusters found" case above).
@@ -1073,6 +1078,9 @@ def run_autosite(receptor_pdbqt: str) -> str:
     receptor_path = Path(receptor_pdbqt)
     out_dir = receptor_path.parent / f"{receptor_path.stem}_autosite_out"
 
+    if reuse and out_dir.exists():
+        logger.info("Removing stale AutoSite output directory %s", out_dir)
+        shutil.rmtree(out_dir)
     out_dir.mkdir(exist_ok=False)
 
     try:
