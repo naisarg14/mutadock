@@ -201,7 +201,7 @@ def generate_pdb(
     mutations: list[dict],
     output_folder: Optional[str] = None,
     compound: bool = False,
-    seed: Optional[int] = helpers.DEFAULT_ROSETTA_SEED,
+    rosetta_seed: Optional[int] = helpers.DEFAULT_ROSETTA_SEED,
 ) -> list[str]:
     """Apply mutations to a PDB structure and write the mutant PDB file(s).
 
@@ -238,7 +238,7 @@ def generate_pdb(
     out_dir = Path(output_folder).resolve() if output_folder else pdb_path.parent
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    helpers.init_rosetta(seed)
+    helpers.init_rosetta(rosetta_seed)
     outputs: list[str] = []
 
     if compound:
@@ -303,8 +303,8 @@ def generate_pdb(
 # ---------------------------------------------------------------------------
 
 
-def main() -> None:
-    """CLI entry point for ``md_generate_pdb``."""
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``md_generate_pdb`` argument parser (also used by ``md_gui``)."""
     parser = argparse.ArgumentParser(
         prog="md_generate_pdb",
         description=(
@@ -354,6 +354,12 @@ def main() -> None:
             "(default: one independent PDB per mutation)."
         ),
     )
+    return parser
+
+
+def main() -> None:
+    """CLI entry point for ``md_generate_pdb``."""
+    parser = build_parser()
 
     args = parser.parse_args()
 

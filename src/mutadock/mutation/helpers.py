@@ -127,7 +127,9 @@ def init_rosetta(seed: Optional[int] = DEFAULT_ROSETTA_SEED) -> None:
     logger.debug("PyRosetta initialised with %r", flags)
 
 
-def add_ddg_protocol_args(parser: argparse.ArgumentParser) -> None:
+def add_ddg_protocol_args(
+    parser: argparse.ArgumentParser, seed_flag: str = "--seed"
+) -> None:
     """Add the shared ΔΔG protocol flags to *parser*.
 
     Used by every ΔΔG CLI (``md_ddg_single``, the double/triple calculators,
@@ -162,7 +164,8 @@ def add_ddg_protocol_args(parser: argparse.ArgumentParser) -> None:
         "repack can invert a site's ranking).",
     )
     parser.add_argument(
-        "--seed",
+        seed_flag,
+        dest="rosetta_seed",
         type=int,
         default=DEFAULT_ROSETTA_SEED,
         metavar="N",
@@ -204,7 +207,7 @@ def resolve_ddg_params(args: argparse.Namespace) -> dict:
         "cartesian": cartesian,
         # 0 is the conventional "seed yourself" value; map it to None so
         # init_rosetta leaves -constant_seed off entirely.
-        "seed": (getattr(args, "seed", DEFAULT_ROSETTA_SEED) or None),
+        "rosetta_seed": (getattr(args, "rosetta_seed", DEFAULT_ROSETTA_SEED) or None),
     }
     if args.reu_to_kcal is not None:
         params["reu_to_kcal"] = args.reu_to_kcal
@@ -784,7 +787,7 @@ def mutate_and_score(
     pack_radius: float = 8.0,
     backbone_minimization: bool = False,
     cartesian: bool = False,
-    seed: Optional[int] = DEFAULT_ROSETTA_SEED,
+    rosetta_seed: Optional[int] = DEFAULT_ROSETTA_SEED,
 ) -> tuple[float, float, float]:
     """Apply a single-point mutation, score both WT and mutant, and write the mutant PDB.
 
@@ -842,7 +845,7 @@ def mutate_and_score(
 
     from . import predict_ddG  # local import avoids circular dependency at module load
 
-    init_rosetta(seed)
+    init_rosetta(rosetta_seed)
 
     pdb_path = Path(pdb_file).resolve()
     with in_directory(pdb_path.parent):

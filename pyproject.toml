@@ -75,6 +75,7 @@ md_ddg_triple = "mutadock.mutation.ddg_calc_triple:main"
 md_generate_pdb = "mutadock.mutation.generate_mutant_pdb:main"
 md_report = "mutadock.report.report:md_report"
 md_skills = "mutadock.skills:main"
+md_gui = "mutadock.gui.server:main"
 
 
 [project.optional-dependencies]

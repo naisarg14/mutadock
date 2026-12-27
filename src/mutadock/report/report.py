@@ -210,7 +210,8 @@ def generate_report(
     return written
 
 
-def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``md_report`` argument parser (also used by ``md_gui``)."""
     parser = argparse.ArgumentParser(
         prog="md_report",
         description="Generate a self-contained HTML + PPTX report from a "
@@ -267,6 +268,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Suppress informational logging.",
     )
+    return parser
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = build_parser()
     return parser.parse_args(argv)
 
 

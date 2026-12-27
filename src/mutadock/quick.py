@@ -65,6 +65,7 @@ from mutadock.mutation.ddg_calc import calc_ddg
 from mutadock.mutation.exceptions import MutationError
 from mutadock.mutation.generate_mutant_pdb import _parse_mutation_arg, generate_pdb
 from mutadock.mutation.helpers import (
+    DEFAULT_ROSETTA_SEED,
     add_ddg_protocol_args,
     clean_pdb,
     convert_cif_pdb,
@@ -303,6 +304,7 @@ def run_quick(
     config: Optional[str] = None,
     exhaustiveness: int = DEFAULT_EXHAUSTIVENESS,
     seed: int = DEFAULT_VINA_SEED,
+    rosetta_seed: Optional[int] = DEFAULT_ROSETTA_SEED,
     make_report: bool = True,
     quiet: bool = False,
     replicates: int = 1,
@@ -341,6 +343,7 @@ def run_quick(
     if not quiet:
         logger.info("Computing ΔΔG for %s ...", label)
     ddg_params: dict = {
+        "rosetta_seed": rosetta_seed,
         "replicates": replicates,
         "pack_radius": pack_radius,
         "backbone_minimization": backbone_minimization,
@@ -419,7 +422,8 @@ def run_quick(
     return result
 
 
-def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``md_quick`` argument parser (also used by ``md_gui``)."""
     parser = argparse.ArgumentParser(
         prog="md_quick",
         description="Fetch a structure, apply one mutation, compute its ΔΔG, "
@@ -511,7 +515,12 @@ def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "-q", "--quiet", action="store_true", help="Suppress informational logging."
     )
-    add_ddg_protocol_args(parser)
+    add_ddg_protocol_args(parser, seed_flag="--rosetta-seed")
+    return parser
+
+
+def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
+    parser = build_parser()
     return parser.parse_args(argv)
 
 

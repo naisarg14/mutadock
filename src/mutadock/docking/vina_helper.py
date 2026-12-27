@@ -122,7 +122,7 @@ def _describe_heterogens(topology: Any) -> dict[str, int]:
     decision; fall back to a conservative built-in set if that moves.
     """
     try:
-        from pdbfixer.pdbfixer import proteinResidues, rnaResidues, dnaResidues
+        from pdbfixer.pdbfixer import dnaResidues, proteinResidues, rnaResidues
 
         standard = set(proteinResidues) | set(rnaResidues) | set(dnaResidues)
     except Exception:  # pragma: no cover - depends on pdbfixer internals

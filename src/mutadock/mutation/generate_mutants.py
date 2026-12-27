@@ -76,7 +76,7 @@ def generate_single_mutation(
     total: int = 0,
     folder: Optional[str] = None,
     text_file: Optional[str] = None,
-    seed: Optional[int] = helpers.DEFAULT_ROSETTA_SEED,
+    rosetta_seed: Optional[int] = helpers.DEFAULT_ROSETTA_SEED,
 ) -> str:
     """Generate PDB files for the top single-point mutations.
 
@@ -104,7 +104,7 @@ def generate_single_mutation(
     else:
         max_to_generate = int(total)
 
-    helpers.init_rosetta(seed)
+    helpers.init_rosetta(rosetta_seed)
     count = 0
     out_folder: str = ""
     with open(csv_file) as csvfile:
@@ -149,7 +149,7 @@ def generate_double_mutation(
     total: int = 10,
     folder: Optional[str] = None,
     text_file: Optional[str] = None,
-    seed: Optional[int] = helpers.DEFAULT_ROSETTA_SEED,
+    rosetta_seed: Optional[int] = helpers.DEFAULT_ROSETTA_SEED,
 ) -> str:
     """Generate PDB files for the top double-point mutations.
 
@@ -177,7 +177,7 @@ def generate_double_mutation(
     else:
         max_to_generate = int(total)
 
-    helpers.init_rosetta(seed)
+    helpers.init_rosetta(rosetta_seed)
     count = 0
     out_folder: str = ""
     with open(csv_file) as csvfile:
@@ -228,7 +228,7 @@ def generate_triple_mutation(
     total: int = -1,
     folder: Optional[str] = None,
     text_file: Optional[str] = None,
-    seed: Optional[int] = helpers.DEFAULT_ROSETTA_SEED,
+    rosetta_seed: Optional[int] = helpers.DEFAULT_ROSETTA_SEED,
 ) -> str:
     """Generate PDB files for the top triple-point mutations.
 
@@ -256,7 +256,7 @@ def generate_triple_mutation(
     else:
         max_to_generate = int(total)
 
-    helpers.init_rosetta(seed)
+    helpers.init_rosetta(rosetta_seed)
     count = 0
     out_folder: str = ""
     with open(csv_file) as csvfile:

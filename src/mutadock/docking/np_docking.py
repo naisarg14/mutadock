@@ -480,39 +480,8 @@ def np_docking() -> None:
     logger.info(f"Completed in {elapsed_time:.2f} minutes!")
 
 
-def prepare_inputs() -> tuple[
-    list[str],
-    list[str],
-    Optional[str],
-    Optional[str],
-    bool,
-    str,
-    bool,
-    Optional[Path],
-    bool,
-    Optional[int],
-    float,
-    bool,
-]:
-    """Parse CLI arguments for ``md_dock``.
-
-    Returns:
-        ``(receptors, ligands, config, autosite, quiet, completed_name,
-        ignore_existing, output_dir, no_report, seed, ph, keep_heterogens)``
-        where *receptors* and
-        *ligands* are lists of absolute file paths read from the provided text
-        files, *output_dir* is the resolved ``--output-dir`` (``None`` if not
-        given), *no_report* skips report generation when ``True``, *seed* is
-        the explicit ``--seed`` value or ``None`` when the user did not pass one
-        (so the caller can tell "not given" from "given the default", and let a
-        config file's ``seed`` stand), *ph* is the receptor-preparation pH and
-        *keep_heterogens* retains waters/ligands/cofactors in the receptor.
-
-    Note:
-        This positional tuple has had to be widened in lockstep with its
-        caller and four test call sites every time an option was added; it
-        would be better as a dataclass.
-    """
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``md_dock`` argument parser (also used by ``md_gui``)."""
     parser = argparse.ArgumentParser(
         prog="np_dock",
         description=None,
@@ -593,6 +562,43 @@ def prepare_inputs() -> tuple[
         help="Skip auto-generating the HTML + PPTX report after docking "
         "(Default: generate report.html and report.pptx).",
     )
+    return parser
+
+
+def prepare_inputs() -> tuple[
+    list[str],
+    list[str],
+    Optional[str],
+    Optional[str],
+    bool,
+    str,
+    bool,
+    Optional[Path],
+    bool,
+    Optional[int],
+    float,
+    bool,
+]:
+    """Parse CLI arguments for ``md_dock``.
+
+    Returns:
+        ``(receptors, ligands, config, autosite, quiet, completed_name,
+        ignore_existing, output_dir, no_report, seed, ph, keep_heterogens)``
+        where *receptors* and
+        *ligands* are lists of absolute file paths read from the provided text
+        files, *output_dir* is the resolved ``--output-dir`` (``None`` if not
+        given), *no_report* skips report generation when ``True``, *seed* is
+        the explicit ``--seed`` value or ``None`` when the user did not pass one
+        (so the caller can tell "not given" from "given the default", and let a
+        config file's ``seed`` stand), *ph* is the receptor-preparation pH and
+        *keep_heterogens* retains waters/ligands/cofactors in the receptor.
+
+    Note:
+        This positional tuple has had to be widened in lockstep with its
+        caller and four test call sites every time an option was added; it
+        would be better as a dataclass.
+    """
+    parser = build_parser()
 
     args = parser.parse_args()
 

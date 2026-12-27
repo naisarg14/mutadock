@@ -195,7 +195,8 @@ def get_residues(file: str) -> dict[int, tuple[str, int, str]]:
     return residues
 
 
-def get_inputs() -> tuple[str, Optional[str], Optional[str], str, Optional[str]]:
+def build_parser() -> argparse.ArgumentParser:
+    """Build the ``md_csv_generator`` argument parser (also used by ``md_gui``)."""
     parser = argparse.ArgumentParser(
         description="Generate all possible single-residue mutations for a PDB file, scored by a substitution matrix.",
         epilog="Written by Naisarg Patel (https://github.com/naisarg14)",
@@ -229,6 +230,11 @@ def get_inputs() -> tuple[str, Optional[str], Optional[str], str, Optional[str]]
         help="Path to a custom substitution matrix file (overrides --matrix).",
         metavar="FILE",
     )
+    return parser
+
+
+def get_inputs() -> tuple[str, Optional[str], Optional[str], str, Optional[str]]:
+    parser = build_parser()
 
     args = parser.parse_args()
 

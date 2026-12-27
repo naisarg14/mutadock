@@ -89,18 +89,19 @@ class TestSeedCliArg(unittest.TestCase):
 
     def test_default_is_the_documented_constant(self):
         args = self._parse([])
-        self.assertEqual(args.seed, helpers.DEFAULT_ROSETTA_SEED)
+        self.assertEqual(args.rosetta_seed, helpers.DEFAULT_ROSETTA_SEED)
         self.assertEqual(
-            helpers.resolve_ddg_params(args)["seed"], helpers.DEFAULT_ROSETTA_SEED
+            helpers.resolve_ddg_params(args)["rosetta_seed"],
+            helpers.DEFAULT_ROSETTA_SEED,
         )
 
     def test_explicit_seed_reaches_the_params(self):
         args = self._parse(["--seed", "7"])
-        self.assertEqual(helpers.resolve_ddg_params(args)["seed"], 7)
+        self.assertEqual(helpers.resolve_ddg_params(args)["rosetta_seed"], 7)
 
     def test_zero_means_unseeded(self):
         args = self._parse(["--seed", "0"])
-        self.assertIsNone(helpers.resolve_ddg_params(args)["seed"])
+        self.assertIsNone(helpers.resolve_ddg_params(args)["rosetta_seed"])
 
 
 class TestSeedRecordedInCsv(unittest.TestCase):
@@ -172,12 +173,12 @@ class TestSeedRecordedInCsv(unittest.TestCase):
         self.assertEqual(rows[0]["rosetta_seed"], str(helpers.DEFAULT_ROSETTA_SEED))
 
     def test_explicit_seed_is_written(self):
-        rows = self._run(seed=4242)
+        rows = self._run(rosetta_seed=4242)
         self.assertEqual(rows[0]["rosetta_seed"], "4242")
 
     def test_unseeded_run_records_an_empty_cell(self):
         """Empty says 'not pinned'; a number would claim reproducibility."""
-        rows = self._run(seed=None)
+        rows = self._run(rosetta_seed=None)
         self.assertEqual(rows[0]["rosetta_seed"], "")
 
     def test_seed_reaches_rosetta_init(self):
@@ -185,9 +186,70 @@ class TestSeedRecordedInCsv(unittest.TestCase):
 
         rosetta = sys.modules["pyrosetta"]
         rosetta.init.reset_mock()
-        self._run(seed=4242)
+        self._run(rosetta_seed=4242)
         rosetta.init.assert_called_once_with(helpers.rosetta_init_flags(4242))
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSeedFlagDoesNotCollide(unittest.TestCase):
+    """md_quick runs ΔΔG *and* docking, so it carries two independent seeds.
+
+    Adding the Rosetta --seed to the shared ΔΔG parser broke md_quick twice
+    over: argparse refused the duplicate option string, and resolve_ddg_params'
+    "seed" key collided with run_quick's Vina `seed` parameter. Both were
+    invisible to the mutation tests and only surfaced in the GUI's parser
+    introspection.
+    """
+
+    def test_quick_builds_a_parser_with_both_seeds(self):
+        import importlib
+
+        quick = importlib.import_module("mutadock.quick")
+        parser = quick.build_parser()
+        opts = {s for a in parser._actions for s in a.option_strings}
+        self.assertIn("--seed", opts)
+        self.assertIn("--rosetta-seed", opts)
+
+    def test_the_two_seeds_are_independent(self):
+        import importlib
+
+        quick = importlib.import_module("mutadock.quick")
+        args = quick.build_parser().parse_args(
+            [
+                "--pdb-id",
+                "4QJR",
+                "-m",
+                "A:386:H",
+                "--ligand-code",
+                "STI",
+                "--seed",
+                "5",
+                "--rosetta-seed",
+                "77",
+            ]
+        )
+        self.assertEqual(args.seed, 5)
+        self.assertEqual(args.rosetta_seed, 77)
+
+    def test_resolved_params_do_not_shadow_the_vina_seed(self):
+        import importlib
+
+        quick = importlib.import_module("mutadock.quick")
+        args = quick.build_parser().parse_args(
+            [
+                "--pdb-id",
+                "4QJR",
+                "-m",
+                "A:386:H",
+                "--ligand-code",
+                "STI",
+                "--seed",
+                "5",
+                "--rosetta-seed",
+                "77",
+            ]
+        )
+        self.assertNotIn("seed", helpers.resolve_ddg_params(args))

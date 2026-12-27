@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`md_gui`** — an offline, local-only web GUI for the whole CLI surface. It
+  starts a stdlib `ThreadingHTTPServer` on `127.0.0.1`, serves one
+  self-contained page (no CDN, no network access), and runs the real console
+  script entry points as subprocesses. Tabs for Quick run, Mutation scan,
+  Docking, Step tools and Report; a Jobs tab with a live log, a one-at-a-time
+  compute queue and a Cancel button that terminates the whole process tree
+  (Vina children included); and a Results tab with sortable, paged ΔΔG and
+  docking tables, the HTML report in a sandboxed frame, figures, poses and
+  logs. Adds no dependencies.
+- Every CLI module now exposes `build_parser()`, so the GUI derives its forms —
+  flags, types, defaults, choices, mutually exclusive groups — from the real
+  argparse parser instead of a duplicate description that could drift. The
+  parsers themselves are unchanged.
+- `tests/test_gui/` — covering entry-point resolution, argv building and
+  validation, the path allow-list (including symlink escapes), the job
+  lifecycle and process-tree cancellation, the HTTP auth/CSP model, the results
+  summaries, and packaging.
 - **`--seed` for ΔΔG runs, and a `rosetta_seed` provenance column.** Rosetta's packer is stochastic, so two identical `md_mutate`/`md_ddg_*` invocations returned different numbers, nothing recorded which run produced which, and `--replicates` was the only acknowledgement that the values move at all — while the docking side had had a fixed default seed and full provenance in `docking_results.csv` for several releases. The new flag (default 19, matching the Vina default) pins the RNG with `-constant_seed -jran`, the value is written to every ΔΔG CSV, and `--resume` now refuses to mix seeds as it already refused to mix protocols. `--seed 0` leaves Rosetta to seed itself.
 
 ### Changed
@@ -34,6 +51,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Receptor protonation pH is now settable** with `--ph` on `md_dock`/`md_quick` (default 7.0, unchanged). It was previously hard-coded, which left an outcome-relevant choice invisible — histidine protonation in particular changes the hydrogen-bond geometry Vina scores.
 
 - **`read_config` substituted a box at the origin for a missing or mistyped key (results change).** Every key fell back to a default, including the search box centre, so a single typo — `center_X` with a capital X — moved the box about 22 Å, docking proceeded, and `docking_results.csv` recorded `center_x = 0.0`: provenance that was accurate about the wrong run. `center_x`, `center_y` and `center_z` are now required and a missing one raises `ConfigError`. Keys are matched case-insensitively, unrecognised keys are reported as warnings instead of being dropped in silence, non-numeric values raise instead of falling back, and `num_modes` is accepted as an alias for `n_poses` so a genuine AutoDock Vina config can be reused. **A config that relied on the old centre default will now fail rather than dock into the origin.**
+### Security
+- `md_gui` is a convenience layer for a single local user, not a multi-user
+  service. It binds to loopback only, exchanges a one-time URL token for an
+  `HttpOnly; SameSite=Strict` session cookie, requires a custom header on every
+  API call (so no cross-origin preflight can succeed), checks `Host` and
+  `Origin`, sends no CORS headers, and serves the page under a nonce CSP.
+  Every path is canonicalised and checked against `--workdir` / `--allow-dir`.
+  Generated reports are served into an opaque sandboxed origin so their inline
+  scripts cannot reach the API, and all other files are served as text, image
+  or download under `sandbox; default-src 'none'`.
+
 
 ## [2.3.0] - 2026-11-06
 
