@@ -16,6 +16,10 @@ benchmark/
 benchmark2/
 *.zip
 *.pdb
+# ...but the bundled example structures are inputs, not generated output.
+# data/4QJR.pdb is a test fixture (tests/test_docking/test_vina_helper.py
+# parses it to assert the PDB reader handles real RCSB records).
+!data/*.pdb
 .claude/*
 !.claude/skills/
 # =============================================================================

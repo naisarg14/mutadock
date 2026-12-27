@@ -27,14 +27,41 @@ from mutadock.docking.exceptions import (
 )
 
 # ---------------------------------------------------------------------------
-# Minimal valid PDB ATOM lines that satisfy vina_helper's regex
+# PDB ATOM lines in the real wwPDB fixed-column layout.
+#
+# Columns that matter here: 7-11 serial, 13-16 atom name, 18-20 resName,
+# 22 chainID, 23-26 resSeq, 31-38 x, 39-46 y, 47-54 z, 55-60 occupancy,
+# 61-66 tempFactor, 77-78 element.  Do not hand-align these by eye -- build
+# them with _atom_line() so the offsets stay correct.
 # ---------------------------------------------------------------------------
-_ATOM1 = (
-    "ATOM      1  CA  ALA A   1       1.000   2.000   3.000  1.00  0.000           C\n"
-)
-_ATOM2 = (
-    "ATOM      2  CB  ALA A   1       4.000   5.000   6.000  1.00  0.000           C\n"
-)
+
+
+def _atom_line(
+    serial=1,
+    name="CA",
+    res="ALA",
+    chain="A",
+    resseq=1,
+    x=0.0,
+    y=0.0,
+    z=0.0,
+    occ=1.0,
+    bfac=0.0,
+    element="C",
+    record="ATOM",
+):
+    """Build a spec-conformant PDB ATOM/HETATM record (80 columns + newline)."""
+    # Atom names start in column 14 for single-letter elements.
+    atom_name = f" {name:<3}" if len(name) < 4 else name
+    return (
+        f"{record:<6}{serial:>5} {atom_name}{'':1}{res:>3} {chain:1}{resseq:>4}"
+        f"{'':4}{x:>8.3f}{y:>8.3f}{z:>8.3f}{occ:>6.2f}{bfac:>6.2f}"
+        f"{'':10}{element:>2}{'':2}\n"
+    )
+
+
+_ATOM1 = _atom_line(serial=1, name="CA", x=1.0, y=2.0, z=3.0)
+_ATOM2 = _atom_line(serial=2, name="CB", x=4.0, y=5.0, z=6.0)
 
 
 def _write_pdb(path, lines):
@@ -134,10 +161,7 @@ class TestReadPdbFile(unittest.TestCase):
         self.assertEqual(result, [])
 
     def test_parses_hetatm_line(self):
-        hetatm = (
-            "HETATM    1  C   LIG A   1"
-            "       7.000   8.000   9.000  1.00  0.000           C\n"
-        )
+        hetatm = _atom_line(record="HETATM", name="C", res="LIG", x=7.0, y=8.0, z=9.0)
         path = str(self.tmpdir / "het.pdb")
         _write_pdb(path, [hetatm])
         result = vina_helper.read_pdb_file(path)
@@ -160,6 +184,77 @@ class TestReadPdbFile(unittest.TestCase):
         _write_pdb(path, [_ATOM1, "TER\n", "END\n"])
         result = vina_helper.read_pdb_file(path)
         self.assertEqual(len(result), 1)
+
+    # -- Regressions: cases a whitespace-splitting parser silently drops -----
+
+    def test_parses_real_repository_structure(self):
+        """The repo's own demo receptor must parse completely.
+
+        A regex-based parser read 0 of 2294 atoms from this file because
+        RCSB pads records past column 80.  The failure was invisible except
+        as a downstream "no atoms found" error.
+        """
+        pdb = Path(__file__).resolve().parents[2] / "data" / "4QJR.pdb"
+        if not pdb.is_file():
+            self.skipTest(f"{pdb} not present")
+        atoms = vina_helper.read_pdb_file(str(pdb))
+        expected = sum(
+            1
+            for line in pdb.read_text().splitlines()
+            if line.startswith(("ATOM", "HETATM"))
+        )
+        self.assertEqual(len(atoms), expected)
+        self.assertGreater(len(atoms), 2000)
+
+    def test_parses_high_bfactor_line(self):
+        """B-factor >= 100 makes occupancy and B-factor touch: '1.00101.86'."""
+        path = str(self.tmpdir / "bfac.pdb")
+        _write_pdb(path, [_atom_line(x=1.0, y=2.0, z=3.0, occ=1.0, bfac=101.86)])
+        result = vina_helper.read_pdb_file(path)
+        self.assertEqual(len(result), 1)
+        self.assertAlmostEqual(result[0]["temp_factor"], 101.86)
+
+    def test_parses_merged_negative_coordinates(self):
+        """Wide negative coordinates merge: '-9.394-103.472'."""
+        path = str(self.tmpdir / "neg.pdb")
+        _write_pdb(path, [_atom_line(x=-9.394, y=-103.472, z=-95.671)])
+        result = vina_helper.read_pdb_file(path)
+        self.assertEqual(len(result), 1)
+        self.assertAlmostEqual(result[0]["y"], -103.472)
+
+    def test_parses_two_character_element(self):
+        """CL/ZN/FE/MG records must not be dropped."""
+        path = str(self.tmpdir / "metal.pdb")
+        _write_pdb(
+            path,
+            [_atom_line(record="HETATM", name="ZN", res=" ZN", element="ZN")],
+        )
+        result = vina_helper.read_pdb_file(path)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["element"], "ZN")
+
+    def test_parses_atom_name_with_digits(self):
+        """Atom names such as CG2 and O5' are ordinary, not exotic."""
+        path = str(self.tmpdir / "digits.pdb")
+        _write_pdb(path, [_atom_line(name="CG2", res="VAL")])
+        result = vina_helper.read_pdb_file(path)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["atom_name"], "CG2")
+
+    def test_line_padded_past_column_80_is_parsed(self):
+        path = str(self.tmpdir / "pad.pdb")
+        _write_pdb(path, [_ATOM1.rstrip("\n").ljust(96) + "\n"])
+        result = vina_helper.read_pdb_file(path)
+        self.assertEqual(len(result), 1)
+
+    def test_unreadable_coordinates_are_counted_and_warned(self):
+        path = str(self.tmpdir / "bad.pdb")
+        broken = "ATOM      3  CA  ALA A   1          ???     ???     ???\n"
+        _write_pdb(path, [_ATOM1, broken])
+        with self.assertLogs(vina_helper.logger, level="WARNING") as captured:
+            result = vina_helper.read_pdb_file(path)
+        self.assertEqual(len(result), 1)
+        self.assertIn("skipped 1", "\n".join(captured.output))
 
 
 # ===========================================================================

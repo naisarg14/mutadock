@@ -134,9 +134,26 @@ def backup(file_path: str) -> bool:
 def read_pdb_file(file_path: str) -> list[dict[str, Any]]:
     """Parse ATOM/HETATM records from a PDB file into a list of dicts.
 
-    Each dict contains: ``atom_serial_number``, ``atom_name``,
-    ``residue_name``, ``chain_id``, ``residue_sequence_number``, ``x``,
-    ``y``, ``z``, ``occupancy``, ``temp_factor``, and ``extra_factor``.
+    Each dict contains: ``atom_serial_number``, ``atom_name``, ``alt_loc``,
+    ``residue_name``, ``chain_id``, ``residue_sequence_number``,
+    ``insertion_code``, ``x``, ``y``, ``z``, ``occupancy``, ``temp_factor``,
+    ``element``, and ``extra_factor`` (always ``None``; retained for
+    backward compatibility).
+
+    PDB is a **fixed-column** format (see the wwPDB format specification),
+    so fields are read by column offset rather than by splitting on
+    whitespace.  Whitespace splitting silently fails on perfectly ordinary
+    files: adjacent numeric fields merge when they are wide (``1.00101.86``
+    for a B-factor >= 100, ``-9.394-103.472`` for large negative
+    coordinates), atom names contain digits (``CG2``, ``O5'``), elements
+    can be two characters (``CL``, ``ZN``, ``FE``), and records are padded
+    past column 80.
+
+    Any ATOM/HETATM record whose coordinate columns cannot be read as
+    floats is skipped, and the total number skipped is logged as a warning
+    rather than passing silently -- a partially parsed structure yields a
+    displaced and undersized docking box, which is far more dangerous than
+    an outright failure.
 
     Args:
         file_path: Path to the PDB file.
@@ -147,33 +164,61 @@ def read_pdb_file(file_path: str) -> list[dict[str, Any]]:
     Raises:
         mutadock.docking.exceptions.PDBFileError: If the file cannot be read or parsed.
     """
-    import re
+
+    def _opt_float(text: str) -> Optional[float]:
+        try:
+            return float(text)
+        except ValueError:
+            return None
+
+    def _opt_int(text: str) -> Optional[int]:
+        try:
+            return int(text)
+        except ValueError:
+            return None
 
     try:
-        atoms = []
-        pattern = r"^(?:ATOM|HETATM)\s+(\d+)\s+([A-Z]+)\s+([A-Z]{2,3})\s+([A-Z]?)\s*(\d+)\s+(-?\d+\.\d{3})\s+(-?\d+\.\d{3})\s+(-?\d+\.\d{3})\s+(\d+\.\d{1,2})\s+(\d+\.\d{1,3})(?:\s+(\d+\.\d{1,3}))?\s+[A-Z]$"
+        atoms: list[dict[str, Any]] = []
+        skipped = 0
         with open(file_path) as file:
             for line in file:
-                match = None
-                if line.startswith(("ATOM", "HETATM")):
-                    match = re.match(pattern, line)
-                if match:
-                    parts = {
-                        "atom_serial_number": int(match.group(1)),
-                        "atom_name": match.group(2).strip(),
-                        "residue_name": match.group(3).strip(),
-                        "chain_id": match.group(4).strip() or None,
-                        "residue_sequence_number": int(match.group(5)),
-                        "x": float(match.group(6)),
-                        "y": float(match.group(7)),
-                        "z": float(match.group(8)),
-                        "occupancy": float(match.group(9)),
-                        "temp_factor": float(match.group(10)),
-                        "extra_factor": (
-                            float(match.group(11)) if match.group(11) else None
-                        ),
+                if not line.startswith(("ATOM", "HETATM")):
+                    continue
+                # Pad short lines so slicing past the end yields "" not IndexError.
+                record = line.rstrip("\n\r").ljust(80)
+                x = _opt_float(record[30:38])
+                y = _opt_float(record[38:46])
+                z = _opt_float(record[46:54])
+                if x is None or y is None or z is None:
+                    skipped += 1
+                    continue
+                atoms.append(
+                    {
+                        "atom_serial_number": _opt_int(record[6:11]),
+                        "atom_name": record[12:16].strip(),
+                        "alt_loc": record[16:17].strip() or None,
+                        "residue_name": record[17:20].strip(),
+                        "chain_id": record[21:22].strip() or None,
+                        "residue_sequence_number": _opt_int(record[22:26]),
+                        "insertion_code": record[26:27].strip() or None,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "occupancy": _opt_float(record[54:60]),
+                        "temp_factor": _opt_float(record[60:66]),
+                        "element": record[76:78].strip() or None,
+                        "extra_factor": None,
                     }
-                    atoms.append(parts)
+                )
+        if skipped:
+            logger.warning(
+                "%s: skipped %d of %d ATOM/HETATM record(s) with unreadable "
+                "coordinate columns. The structure is only partially parsed, so "
+                "any box derived from it will be displaced and undersized.",
+                file_path,
+                skipped,
+                skipped + len(atoms),
+            )
         return atoms
     except Exception as e:
         raise PDBFileError(f"Failed to read PDB file '{file_path}': {e}") from e
