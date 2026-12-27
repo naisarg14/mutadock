@@ -216,7 +216,20 @@ def calc_double_ddg(
         # Wild-type self-mutation reference, cached per position pair: identical
         # for all substitutions at a pair of sites, so compute it once per pair.
         wt_ref_cache: dict[tuple[int, int], float] = {}
+        # The input CSV holds up to 19 substitutions per residue, so plain
+        # combinations() pairs a site with itself.  apply_mutations() would
+        # then apply both to the same residue in sequence, the second
+        # overwriting the first, and the result -- a single mutant -- would be
+        # written out as a double carrying two different prAA values.  Drop
+        # those pairs before doing any pose work.
+        same_site_skipped = 0
         for x in tqdm(combinations(title, 2)):
+            if (str(x[0]["chain"]), str(x[0]["position"])) == (
+                str(x[1]["chain"]),
+                str(x[1]["position"]),
+            ):
+                same_site_skipped += 1
+                continue
             mut1 = Mutation(x[0]["chain"], x[0]["position"], x[0]["wtAA"], x[0]["prAA"])
             mut2 = Mutation(x[1]["chain"], x[1]["position"], x[1]["wtAA"], x[1]["prAA"])
 
@@ -294,6 +307,12 @@ def calc_double_ddg(
             # resumable checkpoint rather than a buffer-full of lost work.
             out.flush()
             count += 1
+        if same_site_skipped:
+            logger.info(
+                "Skipped %d pair(s) that named the same residue twice; a "
+                "residue can only carry one substitution at a time.",
+                same_site_skipped,
+            )
         return out_csv
 
 

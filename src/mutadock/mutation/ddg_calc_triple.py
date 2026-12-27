@@ -223,7 +223,16 @@ def calc_triple_ddg(
         # identical for all substitutions at a triple of sites, so compute it
         # once per triple.
         wt_ref_cache: dict[tuple[int, int, int], float] = {}
+        # Two of the three rows can name the same residue, in which case
+        # apply_mutations() overwrites the first substitution with the second
+        # and a double (or single) gets written out as a triple.  Drop those
+        # before doing any pose work.  See calc_double_ddg for the same guard.
+        same_site_skipped = 0
         for x in tqdm(combinations(result, 3)):
+            sites = {(str(m["chain"]), str(m["position"])) for m in x}
+            if len(sites) < 3:
+                same_site_skipped += 1
+                continue
             # Deterministic combinations order → count stays aligned whether or
             # not this item was already done, so advance it before skipping.
             key = (
@@ -333,6 +342,12 @@ def calc_triple_ddg(
             # resumable checkpoint rather than a buffer-full of lost work.
             out.flush()
             count += 1
+        if same_site_skipped:
+            logger.info(
+                "Skipped %d triple(s) that named the same residue more than "
+                "once; a residue can only carry one substitution at a time.",
+                same_site_skipped,
+            )
         return out_csv
 
 
