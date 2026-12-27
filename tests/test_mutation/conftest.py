@@ -125,3 +125,24 @@ _ros_proto.minimization_packing = _ros_minpack
 # tqdm  (needed by generate_mutants.py and ddg_calc.py)
 # ---------------------------------------------------------------------------
 _stub("tqdm", tqdm=lambda x, **kw: x)
+
+
+# ---------------------------------------------------------------------------
+# PyRosetta may only be initialised once per process, so helpers.init_rosetta
+# latches on a module-level flag. That latch is process state, and it leaks
+# between tests: whichever test runs first initialises, and every later test
+# sees init() not being called. Reset it around each test so each one starts
+# from an uninitialised process.
+# ---------------------------------------------------------------------------
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_rosetta_init_latch():
+    from mutadock.mutation import helpers
+
+    helpers._rosetta_init_done = False
+    helpers._rosetta_init_flags = None
+    yield
+    helpers._rosetta_init_done = False
+    helpers._rosetta_init_flags = None

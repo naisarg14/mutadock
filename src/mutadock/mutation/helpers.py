@@ -26,7 +26,7 @@ import os
 import re
 import shutil
 import urllib.request
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -48,6 +48,83 @@ logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
+
+
+# Rosetta's packer is stochastic, so two identical runs give different ddG
+# values unless the RNG is pinned. The docking side has had a fixed default
+# seed and full provenance in docking_results.csv for some time; the ddG side
+# had neither, which made --replicates the only acknowledgement that the
+# numbers move at all. None means "let Rosetta seed itself from the clock",
+# which is reproducible only if you record what it chose -- so the default
+# here is a fixed value, matching DEFAULT_VINA_SEED.
+DEFAULT_ROSETTA_SEED = 19
+
+_rosetta_init_done: bool = False
+_rosetta_init_flags: Optional[str] = None
+
+
+def rosetta_init_flags(seed: Optional[int] = DEFAULT_ROSETTA_SEED) -> str:
+    """Build the PyRosetta ``init()`` flag string used across the package.
+
+    Args:
+        seed: RNG seed. ``None`` lets Rosetta seed itself, which makes a run
+            unreproducible; any integer pins it via ``-constant_seed -jran``.
+
+    Returns:
+        The flag string to hand to ``pyrosetta.init()``.
+    """
+    flags = ["-mute all"]
+    if seed is not None:
+        flags.append(f"-constant_seed -jran {int(seed)}")
+    return " ".join(flags)
+
+
+def init_rosetta(seed: Optional[int] = DEFAULT_ROSETTA_SEED) -> None:
+    """Initialise PyRosetta once per process with a pinned RNG seed.
+
+    Every ddG and mutant-building entry point funnels through here so that
+    the flags cannot drift between them -- they were previously eight
+    separate ``init("-mute all")`` calls, none of which seeded anything.
+
+    Repeated calls are ignored, matching Rosetta's own behaviour of keeping
+    the first initialisation. ``init()`` chatter is suppressed, as it was at
+    each of the original call sites.
+
+    Args:
+        seed: RNG seed; see :func:`rosetta_init_flags`.
+    """
+    global _rosetta_init_done, _rosetta_init_flags
+
+    try:
+        from pyrosetta import init
+    except ImportError as err:  # pragma: no cover - exercised only without PyRosetta
+        raise MutationError(
+            "PyRosetta is required for ddG calculations but is not installed.\n"
+            "  python -m pip install pyrosetta_installer && "
+            "python3 -c 'import pyrosetta_installer; "
+            "pyrosetta_installer.install_pyrosetta()'"
+        ) from err
+
+    flags = rosetta_init_flags(seed)
+    if _rosetta_init_done:
+        if _rosetta_init_flags != flags:
+            logger.warning(
+                "PyRosetta is already initialised with %r; ignoring the request "
+                "for %r. Rosetta keeps the flags it started with, so run a "
+                "second seed in a separate process.",
+                _rosetta_init_flags,
+                flags,
+            )
+        return
+
+    # init() is chatty; the original call sites each swapped sys.stdout by
+    # hand, leaking a file descriptor and leaving stdout pointed at devnull
+    # if anything raised in between.
+    with open(os.devnull, "w") as devnull, redirect_stdout(devnull):
+        init(flags)
+    _rosetta_init_done = True
+    _rosetta_init_flags = flags
+    logger.debug("PyRosetta initialised with %r", flags)
 
 
 def add_ddg_protocol_args(parser: argparse.ArgumentParser) -> None:
@@ -85,6 +162,16 @@ def add_ddg_protocol_args(parser: argparse.ArgumentParser) -> None:
         "repack can invert a site's ranking).",
     )
     parser.add_argument(
+        "--seed",
+        type=int,
+        default=DEFAULT_ROSETTA_SEED,
+        metavar="N",
+        help=f"Rosetta RNG seed (default: {DEFAULT_ROSETTA_SEED}). Packing is "
+        f"stochastic, so this is what makes a ΔΔG run reproducible; change it "
+        f"for an independent replicate. Pass 0 to let Rosetta seed itself from "
+        f"the clock, which is NOT reproducible.",
+    )
+    parser.add_argument(
         "--reu-to-kcal",
         dest="reu_to_kcal",
         type=float,
@@ -115,6 +202,9 @@ def resolve_ddg_params(args: argparse.Namespace) -> dict:
         "pack_radius": args.pack_radius,
         "backbone_minimization": backbone_min,
         "cartesian": cartesian,
+        # 0 is the conventional "seed yourself" value; map it to None so
+        # init_rosetta leaves -constant_seed off entirely.
+        "seed": (getattr(args, "seed", DEFAULT_ROSETTA_SEED) or None),
     }
     if args.reu_to_kcal is not None:
         params["reu_to_kcal"] = args.reu_to_kcal
@@ -684,9 +774,6 @@ def resolve_matrix(
     return load_matrix(path)
 
 
-_rosetta_init_done: bool = False
-
-
 def mutate_and_score(
     pdb_file: str,
     chain: str,
@@ -697,6 +784,7 @@ def mutate_and_score(
     pack_radius: float = 8.0,
     backbone_minimization: bool = False,
     cartesian: bool = False,
+    seed: Optional[int] = DEFAULT_ROSETTA_SEED,
 ) -> tuple[float, float, float]:
     """Apply a single-point mutation, score both WT and mutant, and write the mutant PDB.
 
@@ -742,17 +830,10 @@ def mutate_and_score(
         ResidueMismatchError: If the residue at (*chain*, *aa_number*) matches
             neither *orig_aa* nor *mutated_aa*.
     """
-    global _rosetta_init_done
-    import os
-    import sys as _sys
-
     try:
-        _sys.stdout = open(os.devnull, "w")
-        from pyrosetta import get_fa_scorefxn, init, pose_from_pdb  # noqa: F401
-
-        _sys.stdout = _sys.__stdout__
+        with open(os.devnull, "w") as devnull, redirect_stdout(devnull):
+            from pyrosetta import get_fa_scorefxn, pose_from_pdb  # noqa: F401
     except ImportError as err:
-        _sys.stdout = _sys.__stdout__
         raise MutationError(
             "PyRosetta not found. Install it with:\n"
             "  python -m pip install pyrosetta_installer && "
@@ -761,11 +842,7 @@ def mutate_and_score(
 
     from . import predict_ddG  # local import avoids circular dependency at module load
 
-    if not _rosetta_init_done:
-        _sys.stdout = open(os.devnull, "w")
-        init("-mute all")
-        _sys.stdout = _sys.__stdout__
-        _rosetta_init_done = True
+    init_rosetta(seed)
 
     pdb_path = Path(pdb_file).resolve()
     with in_directory(pdb_path.parent):

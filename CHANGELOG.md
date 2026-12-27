@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`--seed` for ΔΔG runs, and a `rosetta_seed` provenance column.** Rosetta's packer is stochastic, so two identical `md_mutate`/`md_ddg_*` invocations returned different numbers, nothing recorded which run produced which, and `--replicates` was the only acknowledgement that the values move at all — while the docking side had had a fixed default seed and full provenance in `docking_results.csv` for several releases. The new flag (default 19, matching the Vina default) pins the RNG with `-constant_seed -jran`, the value is written to every ΔΔG CSV, and `--resume` now refuses to mix seeds as it already refused to mix protocols. `--seed 0` leaves Rosetta to seed itself.
+
+### Changed
+- The eight separate `init("-mute all")` calls across the mutation package are now one `helpers.init_rosetta()`, so the Rosetta flags cannot drift between entry points. Each of those sites also swapped `sys.stdout` by hand to silence `init()`, leaking a file descriptor and leaving stdout pointed at `/dev/null` if anything raised in between; the shared helper uses `contextlib.redirect_stdout`.
+
 ### Fixed
 - **`read_pdb_file` silently dropped atoms, and the docking box was derived from the survivors (results change).** The parser matched PDB records with a whitespace-delimited regular expression, but PDB is a fixed-column format. Adjacent numeric fields merge whenever they are wide (`1.00101.86` for a B-factor >= 100, `-9.394-103.472` for large negative coordinates), atom names contain digits (`CG2`, `O5'`), elements can be two characters (`CL`, `ZN`, `FE`), and RCSB pads records past column 80 — each of which caused a record to be skipped with no warning. The repository's own `data/4QJR.pdb` parsed to **0 of 2294 atoms**, and PyRosetta-generated mutant PDBs to 0 of ~3950, raising a confusing "no atoms found" error; partially parsing files were worse, yielding a plausible but wrong box (one benchmark receptor parsed 278 of 445 atoms, displacing the box centre by 3.05 Å and shrinking it from 32.1 Å to 24.6 Å). Records are now read by column offset, and any record with unreadable coordinate columns is counted and reported as a warning instead of passing silently. **Auto-detected boxes (`md_dock`/`md_quick` without `-c`) move, so affinities from earlier runs are not comparable with new ones.**
 - `data/*.pdb` is no longer swept up by the blanket `*.pdb` ignore rule, so the bundled example structure ships with the repository again.

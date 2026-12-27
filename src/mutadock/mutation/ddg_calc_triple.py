@@ -31,9 +31,11 @@ from typing import Optional
 from . import predict_ddG
 from .Amino import get_1
 from .helpers import (
+    DEFAULT_ROSETTA_SEED,
     add_ddg_protocol_args,
     backup,
     in_directory,
+    init_rosetta,
     read_partial_ddg,
     resolve_ddg_params,
 )
@@ -95,6 +97,7 @@ def calc_triple_ddg(
     backbone_minimization: bool = False,
     cartesian: bool = False,
     reu_to_kcal: float = REU_TO_KCAL_SCALE,
+    seed: Optional[int] = DEFAULT_ROSETTA_SEED,
     resume: bool = False,
 ) -> str:
     """Compute triple-mutation ΔΔG values for combinations of *double_csv*.
@@ -160,6 +163,7 @@ def calc_triple_ddg(
         "triple_ddG_kcal",
         "n_replicates",
         "ddG_protocol",
+        "rosetta_seed",
     ]
 
     # Per-item checkpoint: reuse combinations already written by an interrupted
@@ -168,7 +172,11 @@ def calc_triple_ddg(
     resume_rows = (
         read_partial_ddg(
             out_csv,
-            must_match={"ddG_protocol": protocol, "n_replicates": replicates},
+            must_match={
+                "ddG_protocol": protocol,
+                "n_replicates": replicates,
+                "rosetta_seed": "" if seed is None else seed,
+            },
         )
         if resume
         else None
@@ -204,7 +212,7 @@ def calc_triple_ddg(
         )
 
     sys.stdout = open(os.devnull, "w")
-    init("-mute all")
+    init_rosetta(seed)
     sys.stdout = sys.__stdout__
 
     with open(out_csv, "w+") as out:
@@ -336,6 +344,7 @@ def calc_triple_ddg(
                 "triple_ddG_kcal": summary["ddG_kcal"],
                 "n_replicates": summary["n_replicates"],
                 "ddG_protocol": protocol,
+                "rosetta_seed": "" if seed is None else seed,
             }
             writer.writerow(row)
             # Flush each completed combination so an interruption leaves a valid,

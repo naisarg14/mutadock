@@ -35,6 +35,13 @@ clashes it cannot relieve, and because ΔΔG uses a wild-type self-reference a
 failed WT repack can make a destabilizing mutation rank as the top stabilizer.
 Never report `fast` numbers as results.
 
+**Reproducibility.** Rosetta packing is stochastic, so ΔΔG needs a seed the
+same way docking does. `--seed` (default 19) pins it via `-constant_seed
+-jran`, and the value is recorded in the `rosetta_seed` column of every ΔΔG
+CSV. Pass `--seed 0` to let Rosetta seed itself, which is not reproducible.
+A second seed needs a separate process: Rosetta keeps the flags it was first
+initialised with, and mutadock warns rather than pretending otherwise.
+
 **Cost.** A default `md_mutate` run takes hours. The runtime drivers are
 `-s/--double` (top-N singles → C(N,2) pairs; default 100 → 4950) and
 `-t/--triple` (top-N double rows → C(k,3)); `-S/-D/-T` only cap how many mutant

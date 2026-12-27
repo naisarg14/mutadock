@@ -30,9 +30,11 @@ from typing import Optional
 from . import predict_ddG
 from .Amino import get_1
 from .helpers import (
+    DEFAULT_ROSETTA_SEED,
     add_ddg_protocol_args,
     backup,
     in_directory,
+    init_rosetta,
     read_partial_ddg,
     resolve_ddg_params,
 )
@@ -87,6 +89,7 @@ def calc_ddg(
     backbone_minimization: bool = False,
     cartesian: bool = False,
     reu_to_kcal: float = REU_TO_KCAL_SCALE,
+    seed: Optional[int] = DEFAULT_ROSETTA_SEED,
     resume: bool = False,
 ) -> str:
     """Compute single-mutation ΔΔG values for every row of *in_file*.
@@ -138,6 +141,7 @@ def calc_ddg(
         "ddG_kcal",
         "n_replicates",
         "ddG_protocol",
+        "rosetta_seed",
     ]
 
     # Per-item checkpoint: reuse rows already written by an interrupted run with
@@ -146,7 +150,11 @@ def calc_ddg(
     resume_rows = (
         read_partial_ddg(
             out_file,
-            must_match={"ddG_protocol": protocol, "n_replicates": replicates},
+            must_match={
+                "ddG_protocol": protocol,
+                "n_replicates": replicates,
+                "rosetta_seed": "" if seed is None else seed,
+            },
         )
         if resume
         else None
@@ -169,7 +177,7 @@ def calc_ddg(
         )
 
     sys.stdout = open(os.devnull, "w")
-    init("-mute all")
+    init_rosetta(seed)
     sys.stdout = sys.__stdout__
 
     with open(out_file, "w+") as out:
@@ -228,6 +236,7 @@ def calc_ddg(
                 ]
                 row.update(predict_ddG.summarize_ddg(ddg_values, reu_to_kcal))
                 row["ddG_protocol"] = protocol
+                row["rosetta_seed"] = "" if seed is None else seed
                 writer.writerow(row)
                 # Flush each completed item so an interruption leaves a valid,
                 # resumable checkpoint rather than a buffer-full of lost work.

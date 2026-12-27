@@ -201,6 +201,7 @@ def generate_pdb(
     mutations: list[dict],
     output_folder: Optional[str] = None,
     compound: bool = False,
+    seed: Optional[int] = helpers.DEFAULT_ROSETTA_SEED,
 ) -> list[str]:
     """Apply mutations to a PDB structure and write the mutant PDB file(s).
 
@@ -237,7 +238,7 @@ def generate_pdb(
     out_dir = Path(output_folder).resolve() if output_folder else pdb_path.parent
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    init("-mute all")
+    helpers.init_rosetta(seed)
     outputs: list[str] = []
 
     if compound:

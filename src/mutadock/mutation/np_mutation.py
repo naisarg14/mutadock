@@ -380,6 +380,7 @@ def np_mutation() -> None:
             total=num_single_mut,
             folder=mut_folder,
             text_file=f"{base_name}_mutants.txt",
+            seed=ddg_params.get("seed"),
         )
     if not quiet:
         logger.info(f"Generated single mutations PDB in {out_folder}")
@@ -393,6 +394,7 @@ def np_mutation() -> None:
             total=num_double_mut,
             folder=mut_folder,
             text_file=f"{base_name}_mutants.txt",
+            seed=ddg_params.get("seed"),
         )
     if not quiet:
         logger.info(f"Generated double mutations PDB in {out_folder}")
@@ -406,6 +408,7 @@ def np_mutation() -> None:
             total=num_triple_mut,
             folder=mut_folder,
             text_file=f"{base_name}_mutants.txt",
+            seed=ddg_params.get("seed"),
         )
     if not quiet:
         logger.info(f"Generated triple mutations PDB in {out_folder}")

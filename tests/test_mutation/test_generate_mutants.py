@@ -20,7 +20,7 @@ from unittest.mock import MagicMock, patch
 # Bio / PyRosetta / tqdm stubs are already injected by conftest.py before
 # this module is imported.
 # ---------------------------------------------------------------------------
-from mutadock.mutation import generate_mutants
+from mutadock.mutation import generate_mutants, helpers
 
 # Grab references to the toolbox mock so tests can reset / inspect it.
 _pyrosetta_mock = sys.modules["pyrosetta"]
@@ -188,7 +188,7 @@ class TestGenerateSingleMutation(unittest.TestCase):
         _toolbox_mock.mutate_residue.reset_mock()
 
     def test_init_is_called_with_mute_all(self):
-        """PyRosetta init() must be called with '-mute all'."""
+        """PyRosetta init() must be called with the shared flag string."""
         _write_single_csv(self.csv_file, [_single_row()])
         with patch.object(
             generate_mutants.helpers,
@@ -198,7 +198,11 @@ class TestGenerateSingleMutation(unittest.TestCase):
             generate_mutants.generate_single_mutation(
                 self.pdb_file, self.csv_file, total=1, folder="mutants"
             )
-        _pyrosetta_mock.init.assert_called_once_with("-mute all")
+        # init now goes through helpers.init_rosetta, which also pins the
+        # RNG so a mutant build is reproducible.
+        _pyrosetta_mock.init.assert_called_once_with(
+            helpers.rosetta_init_flags(helpers.DEFAULT_ROSETTA_SEED)
+        )
 
     def test_pose_from_pdb_called_per_row(self):
         """pose_from_pdb should be called once for each CSV row processed."""
@@ -392,7 +396,11 @@ class TestGenerateDoubleMutation(unittest.TestCase):
             generate_mutants.generate_double_mutation(
                 self.pdb_file, self.csv_file, total=1, folder="mutants"
             )
-        _pyrosetta_mock.init.assert_called_once_with("-mute all")
+        # init now goes through helpers.init_rosetta, which also pins the
+        # RNG so a mutant build is reproducible.
+        _pyrosetta_mock.init.assert_called_once_with(
+            helpers.rosetta_init_flags(helpers.DEFAULT_ROSETTA_SEED)
+        )
 
 
 # ---------------------------------------------------------------------------
