@@ -13,7 +13,7 @@ Run from the project root:
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from mutadock.docking import np_docking
 from mutadock.docking.exceptions import (
@@ -480,3 +480,136 @@ class TestNaisarg(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ===========================================================================
+# Failure isolation: one bad pair must not kill the batch, and a pair whose
+# score never reached the CSV must not be marked complete.
+# ===========================================================================
+
+
+class TestBatchFailureIsolation(unittest.TestCase):
+    """Regressions for two failure paths in np_docking()'s per-pair loop."""
+
+    def setUp(self):
+        self.tmpdir = Path(tempfile.mkdtemp())
+        self.rec_a = str(self.tmpdir / "receptorA.pdb")
+        self.rec_b = str(self.tmpdir / "receptorB.pdb")
+        self.lig = str(self.tmpdir / "ligand.sdf")
+        self.completed = str(self.tmpdir / "recs_ligs_completed.txt")
+        self.config = str(self.tmpdir / "config.txt")
+        for p in (self.rec_a, self.rec_b, self.lig):
+            Path(p).touch()
+        Path(self.config).write_text(
+            "center_x = 1.0\ncenter_y = 2.0\ncenter_z = 3.0\n"
+            "size_x = 20\nsize_y = 20\nsize_z = 20\n"
+        )
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _inputs(self):
+        return (
+            [self.rec_a, self.rec_b],
+            [self.lig],
+            self.config,
+            None,  # autosite
+            True,  # quiet
+            self.completed,
+            False,  # ignore_existing
+            None,  # output_dir
+            True,  # no_report
+            None,  # seed
+            7.0,  # ph
+            False,  # keep_heterogens
+        )
+
+    def _run(self, split=None, add_csv=None):
+        split = split or MagicMock(return_value=(-8.5, "out.sdf"))
+        add_csv = add_csv or MagicMock(return_value=(True, "name"))
+        with (
+            patch(
+                "mutadock.docking.np_docking.prepare_inputs",
+                return_value=self._inputs(),
+            ),
+            patch(
+                "mutadock.docking.np_docking.prepare_receptor",
+                return_value=(True, ""),
+            ),
+            patch(
+                "mutadock.docking.np_docking.prepare_ligand", return_value=(True, "")
+            ),
+            patch("mutadock.docking.np_docking.dock_vina", return_value=(True, "")),
+            patch("mutadock.docking.np_docking.vina_split", split),
+            patch("mutadock.docking.np_docking.add_score_to_csv", add_csv),
+            patch("mutadock.docking.np_docking.backup", return_value=False),
+        ):
+            np_docking.np_docking()
+        return split, add_csv
+
+    def _completed_text(self):
+        return (
+            Path(self.completed).read_text() if Path(self.completed).is_file() else ""
+        )
+
+    def test_baseline_both_pairs_complete(self):
+        split, add_csv = self._run()
+        self.assertEqual(split.call_count, 2)
+        self.assertEqual(add_csv.call_count, 2)
+        self.assertIn("receptorA.pdb", self._completed_text())
+        self.assertIn("receptorB.pdb", self._completed_text())
+
+    def test_vina_split_failure_does_not_abort_the_batch(self):
+        """A pose file with no parseable VINA RESULT used to escape the loop."""
+        from mutadock.docking.exceptions import DockingError
+
+        split = MagicMock(
+            side_effect=[DockingError("no VINA RESULT line"), (-8.5, "out.sdf")]
+        )
+        split, add_csv = self._run(split=split)
+        # The second pair still ran.
+        self.assertEqual(split.call_count, 2)
+        self.assertEqual(add_csv.call_count, 1)
+
+    def test_vina_split_failure_pair_is_not_marked_complete(self):
+        from mutadock.docking.exceptions import DockingError
+
+        split = MagicMock(
+            side_effect=[DockingError("no VINA RESULT line"), (-8.5, "out.sdf")]
+        )
+        self._run(split=split)
+        text = self._completed_text()
+        self.assertNotIn("receptorA.pdb", text)
+        self.assertIn("receptorB.pdb", text)
+
+    def test_meeko_runtime_error_in_split_also_continues(self):
+        split = MagicMock(
+            side_effect=[RuntimeError("meeko conversion failed"), (-8.5, "out.sdf")]
+        )
+        split, add_csv = self._run(split=split)
+        self.assertEqual(split.call_count, 2)
+        self.assertEqual(add_csv.call_count, 1)
+
+    def test_csv_write_failure_leaves_pair_unmarked(self):
+        """Marking it complete would lose the affinity on the next resume."""
+        from mutadock.docking.exceptions import DockingError
+
+        add_csv = MagicMock(side_effect=[DockingError("disk full"), (True, "name")])
+        self._run(add_csv=add_csv)
+        text = self._completed_text()
+        self.assertNotIn(
+            "receptorA.pdb",
+            text,
+            "a pair whose score never reached the CSV was marked complete, so "
+            "a resumed run would skip it and the affinity would be lost",
+        )
+        self.assertIn("receptorB.pdb", text)
+
+    def test_csv_write_failure_does_not_abort_the_batch(self):
+        from mutadock.docking.exceptions import DockingError
+
+        add_csv = MagicMock(side_effect=[DockingError("disk full"), (True, "name")])
+        _, add_csv = self._run(add_csv=add_csv)
+        self.assertEqual(add_csv.call_count, 2)

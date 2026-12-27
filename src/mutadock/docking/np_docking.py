@@ -401,8 +401,19 @@ def np_docking() -> None:
 
             if not quiet:
                 logger.info("Extracting best pose after docking")
-            with suppress_stdout():
-                score, _ = vina_split(input_file=out_pdbqt, output_file=out_sdf)
+            # A pose file Vina wrote but that carries no parseable VINA RESULT
+            # line, or that meeko cannot convert, used to escape the loop as an
+            # unhandled traceback and abandon every remaining pair -- an
+            # overnight screen could die on pair 7 and lose the other 493.
+            try:
+                with suppress_stdout():
+                    score, _ = vina_split(input_file=out_pdbqt, output_file=out_sdf)
+            except (DockingError, RuntimeError, OSError, ValueError) as e:
+                logger.error(
+                    f"Error while extracting the best pose from {out_pdbqt}\n"
+                    f"Error: {e}\nSkipping this receptor-ligand combination."
+                )
+                continue
             if not quiet:
                 logger.info("Adding affinity to CSV")
             try:
@@ -420,9 +431,16 @@ def np_docking() -> None:
                     seed=seed,
                 )
             except DockingError as e:
+                # Do NOT mark this pair complete: its affinity never reached
+                # the CSV, and marking it would make the next --resume skip it,
+                # losing the number permanently and leaving the CSV short a row
+                # with nothing to say so.
                 logger.error(
-                    f"Error while adding affinity to CSV file {csv_file}\nError: {e}"
+                    f"Error while adding affinity to CSV file {csv_file}\n"
+                    f"Error: {e}\nLeaving this pair unmarked so a resumed run "
+                    f"redocks it."
                 )
+                continue
 
             with open(completed_name, "a+") as file:
                 file.write(f"{combination}\n")
@@ -473,18 +491,27 @@ def prepare_inputs() -> tuple[
     Optional[Path],
     bool,
     Optional[int],
+    float,
+    bool,
 ]:
     """Parse CLI arguments for ``md_dock``.
 
     Returns:
         ``(receptors, ligands, config, autosite, quiet, completed_name,
-        ignore_existing, output_dir, no_report, seed)`` where *receptors* and
+        ignore_existing, output_dir, no_report, seed, ph, keep_heterogens)``
+        where *receptors* and
         *ligands* are lists of absolute file paths read from the provided text
         files, *output_dir* is the resolved ``--output-dir`` (``None`` if not
-        given), *no_report* skips report generation when ``True``, and *seed* is
+        given), *no_report* skips report generation when ``True``, *seed* is
         the explicit ``--seed`` value or ``None`` when the user did not pass one
         (so the caller can tell "not given" from "given the default", and let a
-        config file's ``seed`` stand).
+        config file's ``seed`` stand), *ph* is the receptor-preparation pH and
+        *keep_heterogens* retains waters/ligands/cofactors in the receptor.
+
+    Note:
+        This positional tuple has had to be widened in lockstep with its
+        caller and four test call sites every time an option was added; it
+        would be better as a dataclass.
     """
     parser = argparse.ArgumentParser(
         prog="np_dock",
