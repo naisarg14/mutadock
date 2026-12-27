@@ -254,7 +254,7 @@ def np_mutation() -> None:
             logger.info("File already exists, skipping sorting of ddG values.")
     else:
         with suppress_stdout():
-            ddg_out_sort = sort_csv(ddg_out, out_file=out_file, col_num=8)
+            ddg_out_sort = sort_csv(ddg_out, out_file=out_file, col_name="ddG_value")
         if not quiet:
             logger.info(f"ddG values are sorted and stored as {ddg_out_sort}.")
 
@@ -304,7 +304,7 @@ def np_mutation() -> None:
     else:
         with suppress_stdout():
             double_ddg_out_sort = sort_csv(
-                double_ddg_out, out_file=out_file, col_num=11
+                double_ddg_out, out_file=out_file, col_name="double_ddG_value"
             )
         if not quiet:
             logger.info(
@@ -361,7 +361,7 @@ def np_mutation() -> None:
     else:
         with suppress_stdout():
             triple_ddg_out_sort = sort_csv(
-                triple_ddg_out, out_file=out_file, col_num=11
+                triple_ddg_out, out_file=out_file, col_name="triple_ddG_value"
             )
         if not quiet:
             logger.info(

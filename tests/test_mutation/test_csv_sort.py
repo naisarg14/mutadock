@@ -157,3 +157,106 @@ def test_sort_by_column_name_case_insensitive(tmp_path):
     sort_csv(in_file=in_file, out_file=out, col_name="VALUE", order=True)
 
     assert list(_read_csv(out)["value"]) == [10, 20, 30]
+
+
+# ---------------------------------------------------------------------------
+# The ddG pipeline sorts by name, not by a positional index (bug: the triple
+# CSV was sorted on mut3_wtAA because col_num=11 was copy-pasted from the
+# double CSV, where 11 really is double_ddG_value).
+# ---------------------------------------------------------------------------
+
+
+def _fieldnames_of(module_src: str) -> list[str]:
+    """Extract the first `fieldnames = [...]` literal from a module source."""
+    import ast
+
+    tree = ast.parse(module_src)
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Assign)
+            and any(
+                isinstance(t, ast.Name) and t.id == "fieldnames" for t in node.targets
+            )
+            and isinstance(node.value, ast.List)
+        ):
+            return [e.value for e in node.value.elts if isinstance(e, ast.Constant)]
+    raise AssertionError("no fieldnames literal found")
+
+
+@pytest.mark.parametrize(
+    "module_name, expected_column",
+    [
+        ("mutadock.mutation.ddg_calc", "ddG_value"),
+        ("mutadock.mutation.ddg_calc_double", "double_ddG_value"),
+        ("mutadock.mutation.ddg_calc_triple", "triple_ddG_value"),
+    ],
+)
+def test_np_mutation_sorts_on_a_column_each_writer_emits(module_name, expected_column):
+    """Every col_name np_mutation sorts by must exist in that CSV's header.
+
+    np_mutation used to pass positional indices, which silently addressed
+    the wrong column when a writer's header changed or was copy-pasted.
+    """
+    import importlib.util
+    import inspect
+
+    spec = importlib.util.find_spec(module_name)
+    assert spec is not None and spec.origin is not None
+    with open(spec.origin) as fh:
+        fieldnames = _fieldnames_of(fh.read())
+    assert expected_column in fieldnames
+
+    from mutadock.mutation import np_mutation
+
+    assert f'col_name="{expected_column}"' in inspect.getsource(np_mutation)
+
+
+def test_triple_csv_sorts_on_the_ddg_column_not_a_residue_name(tmp_path):
+    """Sorting a realistic triple CSV must order it by ΔΔG.
+
+    Previously this sorted alphabetically by mut3_wtAA, so the "top" triples
+    handed to PDB generation and docking were arbitrary.
+    """
+    header = [
+        "sr",
+        "pdb",
+        "combination",
+        "mut1_wtAA",
+        "chain1",
+        "mut1_position",
+        "mut1_prAA",
+        "mut2_wtAA",
+        "chain2",
+        "mut2_position",
+        "mut2_prAA",
+        "mut3_wtAA",
+        "chain3",
+        "mut3_position",
+        "mut3_prAA",
+        "triple_ddG_value",
+    ]
+    # mut3_wtAA is deliberately anti-correlated with the ΔΔG value: sorting
+    # on the wrong column gives exactly the reverse order.
+    rows = [
+        [1, "p", "c", "A", "A", 1, "G", "A", "A", 2, "G", "ALA", "A", 3, "G", 2.5],
+        [2, "p", "c", "A", "A", 1, "G", "A", "A", 2, "G", "CYS", "A", 3, "G", -1.5],
+        [3, "p", "c", "A", "A", 1, "G", "A", "A", 2, "G", "TRP", "A", 3, "G", 0.5],
+    ]
+    in_file = _write_csv(tmp_path, rows, header)
+    out = str(tmp_path / "triple_sorted.csv")
+
+    sort_csv(in_file=in_file, out_file=out, col_name="triple_ddG_value", order=True)
+
+    values = list(_read_csv(out)["triple_ddG_value"])
+    assert values == sorted(values), "triple CSV is not ordered by ΔΔG"
+    assert values == [-1.5, 0.5, 2.5]
+
+
+def test_sort_by_unknown_column_name_raises(tmp_path):
+    """A col_name typo must fail loudly, not fall through to a positional guess."""
+    rows = [[1, "a", 2.0]]
+    in_file = _write_csv(tmp_path, rows, ["sr", "name", "ddG_value"])
+    with pytest.raises(MutationError):
+        sort_csv(
+            in_file=in_file, out_file=str(tmp_path / "o.csv"), col_name="ddG_values"
+        )
