@@ -73,6 +73,27 @@ Mount your own files and collect outputs on the host:
 docker run --rm -it -v "$PWD/work:/work" -w /work mutadock md_mutate -i /work/protein.pdb
 ```
 
+The GUI runs from the image too, which is the easiest way to get one with
+PyRosetta present — without it the ΔΔG tabs show as unavailable:
+
+```bash
+docker run --rm -it -p 127.0.0.1:8765:8765 -v "$PWD/work:/work" mutadock \
+  md_gui --host 0.0.0.0 --unsafe-host --no-browser \
+         --workdir /work --state-dir /work/.mutadock-gui
+```
+
+Then open the `http://127.0.0.1:8765/auth?token=…` URL it prints.
+
+The two host flags look alarming but are not: the GUI binds loopback by
+default, which inside a container only the container could reach, so it has
+to bind `0.0.0.0` to be published at all. Publishing it as
+`127.0.0.1:8765:8765` rather than `8765:8765` is what keeps it off the
+network — Docker then accepts connections from this machine only, the same
+exposure as running `md_gui` natively. Keep both port numbers the same: the
+server checks the `Host` header against its own port, so
+`-p 127.0.0.1:9000:8765` is refused. `--state-dir` keeps the job history on
+the mounted volume so `--rm` does not throw it away.
+
 ### Option B: conda
 
 `environment.yml` pins the full stack via conda-forge, including the

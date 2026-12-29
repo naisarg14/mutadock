@@ -13,6 +13,21 @@
 #   docker run --rm -it mutadock md_quick --pdb-id 4QJR --mutation A:386:ASN:HIS --ligand-code imatinib -c data/config.txt
 # Mount your own data and collect outputs on the host:
 #   docker run --rm -it -v "$PWD/work:/work" -w /work mutadock md_mutate -i /work/protein.pdb
+#
+# Run the browser GUI, reachable only from this machine:
+#   docker run --rm -it -p 127.0.0.1:8765:8765 -v "$PWD/work:/work" mutadock \
+#     md_gui --host 0.0.0.0 --unsafe-host --no-browser \
+#            --workdir /work --state-dir /work/.mutadock-gui
+# then open the http://127.0.0.1:8765/auth?token=... URL it prints.
+# Why those flags: the GUI binds loopback by default, which inside a
+# container only the container itself could reach, so it has to bind
+# 0.0.0.0 to be published at all. Publishing as 127.0.0.1:8765:8765
+# (not 8765:8765) is what keeps it off the network -- Docker then
+# accepts connections only from this machine, which is the same
+# exposure as running md_gui natively. Keep both port numbers equal:
+# the server checks the Host header against its own port, so
+# -p 127.0.0.1:9000:8765 would be refused. --state-dir puts the job
+# history on the mounted volume so --rm does not discard it.
 
 FROM condaforge/miniforge3:26.3.2-3
 
@@ -47,6 +62,10 @@ RUN mamba run -n mutadock python -m pip install --no-deps .
 # `mamba run` in every command.
 ENV PATH=/opt/conda/envs/mutadock/bin:$PATH
 SHELL ["/bin/bash", "-c"]
+
+# The GUI is served from this port. Publishing it is opt-in: EXPOSE alone
+# opens nothing, and the GUI is not started unless you ask for md_gui.
+EXPOSE 8765
 
 # AutoSite (ADFRsuite), used by `md_quick` for automatic pocket detection
 # when no config file is given, has no conda/PyPI package and isn't installed
