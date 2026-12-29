@@ -1,6 +1,11 @@
 name: mutadock
 channels:
   - conda-forge
+  # PyRosetta's own channel. conda-forge stays first so the scientific
+  # stack always comes from there; pyrosetta exists only here, and conda
+  # falls through to a lower-priority channel for a package the higher
+  # one does not carry, under both flexible and strict channel priority.
+  - https://conda.rosettacommons.org
 dependencies:
   - python=3.11
   - pip
@@ -17,8 +22,14 @@ dependencies:
   - tqdm
   - python-pptx
   - jinja2
-  - pip:
-      - pyrosetta-installer
+  # PyRosetta is licensed separately (free for academic use, paid
+  # otherwise): see https://els2.comotion.uw.edu/product/pyrosetta.
+  # Installing this environment accepts it on your behalf. Left
+  # unpinned on purpose -- the newest release is not built for every
+  # platform and Python version at once (osx-arm64, for instance, has
+  # no py311 build of the very latest), so the solver should pick the
+  # newest that fits rather than be forced onto one that does not.
+  - pyrosetta
 
 # ---------------------------------------------------------------------------
 # Usage
@@ -27,10 +38,15 @@ dependencies:
 #   conda activate mutadock
 #   pip install .            # installs mutadock itself + its CLI entry points
 #
-# PyRosetta is not distributed on conda-forge (custom academic/commercial
-# license), so it can't be pinned as a regular dependency above. Install it
-# once the env is active:
-#   python -c "import pyrosetta_installer; pyrosetta_installer.install_pyrosetta()"
+# PyRosetta comes from the RosettaCommons channel listed above, so
+# `conda env create` now installs it with everything else -- no separate
+# pyrosetta-installer step. Two reasons to prefer the channel over that
+# pip installer: it resolves alongside the rest of the environment
+# instead of fetching a wheel afterwards, and it is built for more
+# platforms -- notably osx-arm64, where the pip installer has no wheel
+# at all and aborts. There is still no Windows build by either route;
+# use Docker or WSL2 there. If conda.rosettacommons.org is slow from
+# your location, the east-coast mirror is conda.graylab.jhu.edu.
 #
 # AutoDock Vina is pinned above via the conda-forge "vina" package (Python
 # bindings used by mutadock's docking module) — no separate Vina install

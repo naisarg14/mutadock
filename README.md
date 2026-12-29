@@ -96,14 +96,21 @@ the mounted volume so `--rm` does not throw it away.
 
 ### Option B: conda
 
-`environment.yml` pins the full stack via conda-forge, including the
-AutoDock Vina Python bindings (`vina`):
+`environment.yml` pins the full stack: conda-forge for everything including
+the AutoDock Vina Python bindings (`vina`), plus PyRosetta from the
+RosettaCommons channel. One command, no separate PyRosetta step:
 
 ```bash
 conda env create -f environment.yml
 conda activate mutadock
-python -c "import pyrosetta_installer; pyrosetta_installer.install_pyrosetta()"
+pip install .            # mutadock itself + its CLI entry points
 ```
+
+PyRosetta is licensed separately (free for academic use, paid otherwise —
+see [the licence page](https://els2.comotion.uw.edu/product/pyrosetta));
+creating the environment accepts it on your behalf. If
+`conda.rosettacommons.org` is slow where you are, the east-coast mirror is
+`conda.graylab.jhu.edu`.
 
 ### Option C: pip
 
@@ -551,11 +558,19 @@ pip install pdbfixer openmm
 ```
 
 **PyRosetta fails to install**
-Run the installer, which handles license and platform detection:
+Prefer the conda channel — it covers more platforms than the pip installer,
+which has no wheel for Apple Silicon:
+```bash
+conda install -c conda-forge -c https://conda.rosettacommons.org pyrosetta
+```
+Failing that, the pip installer handles licence and platform detection:
 ```bash
 python -m pip install pyrosetta_installer
 python -c "import pyrosetta_installer; pyrosetta_installer.install_pyrosetta()"
 ```
+Neither route has a Windows build. Use Docker or WSL2 there. On Linux ARM
+the newest conda build is from 2023 and the pip installer has none at all,
+so build the image for `linux/amd64` (the Dockerfile pins this).
 
 **`vina: command not found`**
 Vina is not bundled with mutadock. Install it from the [official guide](https://autodock-vina.readthedocs.io/en/latest/installation.html).

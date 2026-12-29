@@ -29,7 +29,12 @@
 # -p 127.0.0.1:9000:8765 would be refused. --state-dir puts the job
 # history on the mounted volume so --rm does not discard it.
 
-FROM condaforge/miniforge3:26.3.2-3
+# Pinned to amd64 on purpose. PyRosetta's newest linux-aarch64 build is from
+# 2023 (the pip installer has no ARM Linux wheel at all), so a native ARM
+# build cannot get a current PyRosetta. On Apple Silicon this runs under
+# Rosetta 2 -- correct, and slower on exactly the CPU-bound work, so prefer
+# a native conda env there (see environment.yml) for long runs.
+FROM --platform=linux/amd64 condaforge/miniforge3:26.3.2-3
 
 LABEL org.opencontainers.image.title="mutadock" \
       org.opencontainers.image.description="Protein mutation studies (PyRosetta) and multi-receptor/multi-ligand docking (AutoDock Vina)" \
@@ -38,20 +43,19 @@ LABEL org.opencontainers.image.title="mutadock" \
 
 WORKDIR /app
 
-# Install the conda-forge stack first (see environment.yml for what's pinned
-# and why). Kept as its own layer, ahead of the source copy, so it's only
-# rebuilt when the environment spec changes, not on every source edit.
+# Install the whole stack first, PyRosetta included -- it now comes from the
+# RosettaCommons conda channel listed in environment.yml, so it resolves
+# with everything else instead of being fetched by a separate installer
+# step afterwards. Several GB, and it needs network access. Kept as its own
+# layer, ahead of the source copy, so it is only rebuilt when the
+# environment spec changes, not on every source edit.
+#
+# PyRosetta is licensed separately (free for academic use, paid otherwise);
+# building this image accepts that licence on your behalf.
+# See https://els2.comotion.uw.edu/product/pyrosetta.
 COPY environment.yml .
 RUN mamba env create -f environment.yml -n mutadock && \
     mamba clean -afy
-
-# PyRosetta has its own academic/commercial license and isn't distributed on
-# conda-forge/PyPI directly — pyrosetta-installer (pinned in environment.yml)
-# fetches the matching prebuilt wheel from RosettaCommons at build time.
-# This step downloads several GB and needs network access. It doesn't depend
-# on mutadock's own source, so it stays cached across source-only rebuilds.
-RUN mamba run -n mutadock python -c \
-    "import pyrosetta_installer; pyrosetta_installer.install_pyrosetta()"
 
 # Now bring in the rest of the source and install mutadock itself. This is
 # the layer that actually changes on every source edit.
