@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-29
+
 ### Added
 - **`md_gui`** — an offline, local-only web GUI for the whole CLI surface. It
   starts a stdlib `ThreadingHTTPServer` on `127.0.0.1`, serves one
@@ -221,6 +223,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PAM250 matrix bundled in `data/PAM250`
 - Sample data: `data/4QJR.cif` and `data/Ligand.sdf`
 
-[Unreleased]: https://github.com/naisarg14/mutadock/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/naisarg14/mutadock/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/naisarg14/mutadock/compare/v2.2.2...v2.4.0
 [2.0.0]: https://github.com/naisarg14/mutadock/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/naisarg14/mutadock/releases/tag/v1.0.0
