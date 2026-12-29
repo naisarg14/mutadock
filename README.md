@@ -9,6 +9,11 @@
 
 MUTADOCK is a comprehensive library for protein mutation studies and multi-receptor/multi-ligand docking. It integrates automated protein mutation via PyRosetta with an AutoDock Vina docking pipeline, enabling systematic exploration of how mutations affect receptor–ligand binding affinity.
 
+Drive it from the command line, from Python, or from
+[`md_gui`](#graphical-interface-md_gui) — a local browser interface that
+builds the same commands for you, queues the runs and reads the results
+back. It runs entirely on your own machine and needs no network.
+
 ### Key Features
 
 **Automated Protein Mutation**
@@ -22,17 +27,38 @@ MUTADOCK is a comprehensive library for protein mutation studies and multi-recep
 - Ligand preparation via meeko + RDKit
 - Accepts both `.pdb` and `.cif` receptor files
 
+**Browser interface (`md_gui`)**
+- Forms built from each command's own `--help`, so they cannot drift from the CLI
+- Every tab shows the exact command before it runs, and warns when a run will take hours
+- A job queue with a live log and a Cancel button that stops the whole process tree
+- Sortable ΔΔG and docking tables, figures, poses and the HTML report
+- Local-only and offline: loopback bind, token auth, no CDN, no telemetry
+
 **Usability**
 - Simple CLI for each workflow step
-- `md_gui` — an offline browser GUI that drives those same CLIs and reads the results
 - Python API for scripting and integration into existing pipelines
 
-### What's new in the 2.2 series
+### What's new
 
-- Reproducible docking with a configurable random seed (default `19`) and complete run provenance in `docking_results.csv`
-- Safer input validation, including ligand 3D/hydrogen checks and warnings for multi-model, multi-chain, similar-chain, altloc, and insertion-code structures
-- Resumable mutation and docking workflows plus configurable subprocess timeouts
-- PAM250 and BLOSUM62 bundled in the installed package; additional matrices are cached outside the installation directory
+- **`md_gui`** — a local browser interface for every command, with a job
+  queue, live logs and a results viewer. Offline and stdlib-only; it adds no
+  dependencies.
+- **ΔΔG runs are reproducible.** `--seed` (default `19`) pins Rosetta's RNG
+  and the value is recorded in a `rosetta_seed` column, matching what docking
+  has done since 2.2. Packing is stochastic enough to matter: on a test
+  mutation, seed 19 and seed 7 differ by 1.2 REU.
+- **PyRosetta installs with the conda environment** from the RosettaCommons
+  channel — no separate installer step, and it covers Apple Silicon, which the
+  pip installer does not.
+- **Correctness fixes that change results.** The PDB parser read fixed-column
+  records instead of splitting on whitespace (it had been silently dropping
+  atoms and deriving docking boxes from the survivors); receptor preparation
+  now strips heterogens; the triple-mutation CSV sorts on the right column;
+  and double/triple scans no longer pair two substitutions at the same
+  residue. See CHANGELOG.md before comparing new numbers with old ones.
+- **Failures are contained and explained.** One unreadable pose no longer
+  aborts a whole docking batch, a pair is marked complete only once its score
+  is written, and a failed Vina run reports the tail of its log.
 
 
 ## System Requirements
@@ -42,14 +68,40 @@ MUTADOCK is a comprehensive library for protein mutation studies and multi-recep
 | Python | 3.11 or 3.12 |
 | RAM | 8 GB (16 GB recommended for PyRosetta) |
 | Disk | ~6 GB (PyRosetta installation) |
-| OS | Linux, macOS, Windows |
+| OS | Linux, macOS (Intel and Apple Silicon); Windows via Docker or WSL2 |
 
-AutoDock Vina must be installed separately — see [Vina installation](https://autodock-vina.readthedocs.io/en/latest/installation.html).
+PyRosetta has no native Windows build by any route, so Windows runs MUTADOCK
+through Docker or WSL2. The conda environment brings AutoDock Vina with it;
+install it [separately](https://autodock-vina.readthedocs.io/en/latest/installation.html)
+only if you are not using conda.
 
 
 ## Installation
 
-### Option A: Docker (recommended)
+Every route needs the same heavy native stack — PyRosetta, OpenMM, PDBFixer,
+RDKit and AutoDock Vina. conda installs all of it, including PyRosetta, in one
+command, so start there. Use Docker when you want a pinned, reproducible image
+or you are on Windows, where PyRosetta has no native build at all.
+
+### Option A: conda (recommended)
+
+`environment.yml` pins the full stack: conda-forge for everything including
+the AutoDock Vina Python bindings (`vina`), plus PyRosetta from the
+RosettaCommons channel. One command, no separate PyRosetta step:
+
+```bash
+conda env create -f environment.yml
+conda activate mutadock
+pip install .            # mutadock itself + its CLI entry points
+```
+
+PyRosetta is licensed separately (free for academic use, paid otherwise —
+see [the licence page](https://els2.comotion.uw.edu/product/pyrosetta));
+creating the environment accepts it on your behalf. If
+`conda.rosettacommons.org` is slow where you are, the east-coast mirror is
+`conda.graylab.jhu.edu`.
+
+### Option B: Docker
 
 PyRosetta, OpenMM, PDBFixer, RDKit, and AutoDock Vina all have heavy native
 dependencies that are easy to get wrong with a plain `pip install`. The
@@ -94,42 +146,25 @@ server checks the `Host` header against its own port, so
 `-p 127.0.0.1:9000:8765` is refused. `--state-dir` keeps the job history on
 the mounted volume so `--rm` does not throw it away.
 
-### Option B: conda
-
-`environment.yml` pins the full stack: conda-forge for everything including
-the AutoDock Vina Python bindings (`vina`), plus PyRosetta from the
-RosettaCommons channel. One command, no separate PyRosetta step:
-
-```bash
-conda env create -f environment.yml
-conda activate mutadock
-pip install .            # mutadock itself + its CLI entry points
-```
-
-PyRosetta is licensed separately (free for academic use, paid otherwise —
-see [the licence page](https://els2.comotion.uw.edu/product/pyrosetta));
-creating the environment accepts it on your behalf. If
-`conda.rosettacommons.org` is slow where you are, the east-coast mirror is
-`conda.graylab.jhu.edu`.
-
 ### Option C: pip
+
+Fine for the CLI and the GUI, but it cannot install the native stack for
+you — expect to fetch PyRosetta, OpenMM and PDBFixer yourself.
 
 ```bash
 pip install mutadock
-```
 
-Install PyRosetta (required for ΔΔG calculations):
-
-```bash
+# PyRosetta, needed for every ΔΔG command
 python -m pip install pyrosetta_installer
 python -c "import pyrosetta_installer; pyrosetta_installer.install_pyrosetta()"
-```
 
-Install receptor preparation dependencies (conda recommended for pdbfixer/openmm):
-
-```bash
+# receptor preparation
 conda install -c conda-forge pdbfixer openmm
 ```
+
+The PyRosetta installer has no wheel for Apple Silicon or Windows. On a Mac
+use conda (Option A), which does have a native `osx-arm64` build; on Windows
+use Docker or WSL2.
 
 
 ## Quick Start
@@ -151,6 +186,20 @@ the demo as results rather than fixed expected output. Pass `--seed` to reproduc
 a docking run exactly.
 
 The staged tools below give you full control over each step.
+
+### Prefer clicking: `md_gui`
+
+```bash
+md_gui                       # serves the current directory
+md_gui --workdir ~/my/project
+```
+
+It prints a URL with a one-time token; open it and you get a tab per
+workflow, a job queue with a live log, and a results browser for the ΔΔG
+and docking tables. It runs the same console scripts documented below, so
+anything you can do here you can also do from a terminal — and each tab
+shows you the exact command first. See
+[Graphical interface](#graphical-interface-md_gui) for the detail.
 
 ### 1. Generate mutation candidates
 
