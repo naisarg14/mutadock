@@ -26,3 +26,14 @@ API Reference
    mutadock.mutation.generate_mutant_pdb
    mutadock.mutation.predict_ddG
    mutadock.mutation.np_mutation
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Browser interface
+
+   mutadock.gui.server
+   mutadock.gui.tools
+   mutadock.gui.jobs
+   mutadock.gui.paths
+   mutadock.gui.results
+   mutadock.gui.entrypoints

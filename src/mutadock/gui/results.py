@@ -23,13 +23,18 @@ enumerated substitutions — because they carry different columns and units.
 Every section reports an explicit status instead of letting a missing or broken
 file look like "no results":
 
-``missing``     no file of this kind in the folder
-``empty``       the file exists but holds no data rows
-``invalid``     unreadable, or an expected column is absent
-``incomplete``  a checkpoint CSV exists without its ``*_sorted`` companion, or
-                the sorted file has fewer rows than the checkpoint (a run still
-                going, or one that was interrupted)
-``valid``       readable, with the expected columns
+``missing``
+    no file of this kind in the folder
+``empty``
+    the file exists but holds no data rows
+``invalid``
+    unreadable, or an expected column is absent
+``incomplete``
+    a checkpoint CSV exists without its ``*_sorted`` companion, or the
+    sorted file has fewer rows than the checkpoint (a run still going, or
+    one that was interrupted)
+``valid``
+    readable, with the expected columns
 
 Missing cell values stay ``None`` (rendered "—"), never 0. File discovery
 reuses :mod:`mutadock.report.data`'s classification rules so the GUI and the

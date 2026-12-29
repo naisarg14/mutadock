@@ -1,15 +1,21 @@
 MutaDock documentation
 ======================
 
-Release 2.3.0
+Release 2.4.0
 -------------
 
-MUTADOCK 2.3 adds agent skills: task-focused guides that let Claude Code, Codex
-and other Agent Skills-compatible agents drive MUTADOCK directly, plus the
-``md_skills`` command for installing them outside a repository clone. The 2.2
-series added reproducible docking seeds and run provenance, resumable mutation
-and docking workflows, safer structure and ligand validation, and timeouts for
-external preparation and docking tools.
+MUTADOCK 2.4 adds ``md_gui``, a local browser interface that drives every
+command-line tool, queues the runs and reads the results back. ΔΔG runs are
+now reproducible: ``--seed`` pins Rosetta's random number generator and the
+value is recorded in a ``rosetta_seed`` column, matching what docking has done
+since 2.2. PyRosetta installs with the conda environment from the
+RosettaCommons channel, so no separate installer step is needed. The release
+also carries a round of correctness fixes; see the changelog before comparing
+numbers from an earlier version.
+
+2.3 added agent skills: task-focused guides that let Claude Code, Codex and
+other Agent Skills-compatible agents drive MUTADOCK directly, plus the
+``md_skills`` command for installing them outside a repository clone.
 
 .. toctree::
    :maxdepth: 2
@@ -49,6 +55,10 @@ User Interface:
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 * **Command-Line Interface:** Simple CLI for both beginner and expert users.
+* **Browser Interface:** ``md_gui`` serves a local page with a form per tool,
+  a job queue with live logs, and a results viewer for the ΔΔG and docking
+  tables. It runs the same console scripts and shows the exact command before
+  running it.
 * **Python Bindings:** The library can be imported in other codes for increased customizability by expert users
 
 Try it Now

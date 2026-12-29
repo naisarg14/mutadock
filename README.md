@@ -9,10 +9,7 @@
 
 MUTADOCK is a comprehensive library for protein mutation studies and multi-receptor/multi-ligand docking. It integrates automated protein mutation via PyRosetta with an AutoDock Vina docking pipeline, enabling systematic exploration of how mutations affect receptor–ligand binding affinity.
 
-Drive it from the command line, from Python, or from
-[`md_gui`](#graphical-interface-md_gui) — a local browser interface that
-builds the same commands for you, queues the runs and reads the results
-back. It runs entirely on your own machine and needs no network.
+Drive it from the command line, from Python, or from [`md_gui`](#graphical-interface-md_gui) — a local browser interface that builds the same commands, queues the runs and reads the results back.
 
 ### Key Features
 
@@ -44,18 +41,10 @@ back. It runs entirely on your own machine and needs no network.
   queue, live logs and a results viewer. Offline and stdlib-only; it adds no
   dependencies.
 - **ΔΔG runs are reproducible.** `--seed` (default `19`) pins Rosetta's RNG
-  and the value is recorded in a `rosetta_seed` column, matching what docking
-  has done since 2.2. Packing is stochastic enough to matter: on a test
-  mutation, seed 19 and seed 7 differ by 1.2 REU.
+  and the value is recorded in a `rosetta_seed` column.
 - **PyRosetta installs with the conda environment** from the RosettaCommons
   channel — no separate installer step, and it covers Apple Silicon, which the
   pip installer does not.
-- **Correctness fixes that change results.** The PDB parser read fixed-column
-  records instead of splitting on whitespace (it had been silently dropping
-  atoms and deriving docking boxes from the survivors); receptor preparation
-  now strips heterogens; the triple-mutation CSV sorts on the right column;
-  and double/triple scans no longer pair two substitutions at the same
-  residue. See CHANGELOG.md before comparing new numbers with old ones.
 - **Failures are contained and explained.** One unreadable pose no longer
   aborts a whole docking batch, a pair is marked complete only once its score
   is written, and a failed Vina run reports the tail of its log.
